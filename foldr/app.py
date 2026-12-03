@@ -384,12 +384,12 @@ def _mtime(path):
 
 def _card_image(thumb, state, name=""):
     w, h = zw(CARD_W), z(CARD_SIZE)
-    fill = {"n": "#F4F4F4", "h": "#F1F1F1", "s": "#EAEAEA"}[state]
-    border = {"s": "#CFCFCF", "h": fill, "n": "#E8E8E8"}[state]  # no outline on hover
+    fill = {"n": "#F6F6F6", "h": "#F5F5F5", "s": "#EFEFEF"}[state]
+    border = {"s": "#E0E0E0", "h": fill, "n": "#EBEBEB"}[state]  # no outline on hover; soft one when selected
     if state == "n":  # idle: no tile, only the icon + name; the tile appears on hover/selection
         img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     else:
-        img = rrect(w, h, px(8), fill, border, px(1))
+        img = crisp_rrect(w, h, px(10), fill, border, px(1))
     if thumb is not None:
         img.alpha_composite(thumb, ((w - thumb.width) // 2, z(8) + (z(60) - thumb.height) // 2))
     if name:
