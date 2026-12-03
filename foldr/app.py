@@ -49,19 +49,14 @@ SUBTLE = "#8A8A8A"
 ACCENT = "#2F7DE1"
 GOOD, BAD = "#2E9E4F", "#D93B4F"
 
-BTN = {  # state -> (fill, border-top, text): grey buttons
-    "n": ("#ECECEC", "#FFFFFF", TEXT),
-    "h": ("#E3E3E3", "#FFFFFF", TEXT),
-    "p": ("#DADADA", "#D0D0D0", "#555555"),
+BTN = {  # state -> (fill, outline at top, outline at bottom, text): one grey style for every button
+    "n": ("#E4E4E4", "#D6D6D6", "#CBCBCB", TEXT),
+    "h": ("#DDDDDD", "#D0D0D0", "#C4C4C4", TEXT),
+    "p": ("#D6D6D6", "#C8C8C8", "#C0C0C0", "#444444"),
 }
-BTN_EDGE = {"n": "#D6D6D6", "h": "#CCCCCC", "p": "#C4C4C4"}  # outline colour at the bottom of a button
 BLUE = "#5C9DFF"  # small accents: switch "on", progress bars, selected-size marker
-BTN_ACCENT = {  # primary button (Apply): a slightly stronger grey
-    "n": ("#DCDCDC", "#C6C6C6", TEXT),
-    "h": ("#D3D3D3", "#BDBDBD", TEXT),
-    "p": ("#CACACA", "#B4B4B4", "#555555"),
-}
 
+DIM = 0.22       # how far the window darkens behind a popup (body and title bar use the same value)
 BTN_W = 112      # every button is this wide
 PAD = 16         # padding inside panels
 CARD_SIZE = 104  # icon card height
@@ -306,13 +301,25 @@ def grad_rrect(w, h, r, fill, top, bottom, bw=1, ss=4):
     return ring
 
 
-def button_image(w, h, text, accent, state, bg):
-    fill, border, fg = (BTN_ACCENT if accent else BTN)[state]
-    if accent:
-        img = rrect(w, h, px(6), fill, border, px(1))
-    else:
-        img = grad_rrect(w, h, px(6), fill, border, BTN_EDGE[state], px(1))
-    put_text(img, (w // 2, h // 2 + (px(1) if state == "p" else 0)), text, font(px(T_BODY), "medium"), fg, "mm")
+def button_image(w, h, text, accent, state, bg, fg=None):
+    """Grey button: soft shadow underneath, thin outline, light highlight along the top edge.
+    `accent` is kept for the callers but every button now looks the same."""
+    fill, top, bottom, color = BTN[state]
+    room = px(2)  # space under the button for its shadow
+    bh, r = h - room, px(7)
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    if state != "p":  # pressed buttons sit flat (no shadow)
+        mask = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((px(1), px(1), w - px(1) - 1, h - 1), r, fill=255)
+        mask = mask.filter(ImageFilter.GaussianBlur(px(1.2))).point(lambda v: int(v * 0.06))
+        shadow = Image.new("RGBA", (w, h), (0, 0, 0, 255))
+        shadow.putalpha(mask)
+        img.alpha_composite(shadow)
+    img.alpha_composite(grad_rrect(w, bh, r, fill, top, bottom, px(1)))
+    if state != "p":  # faint inner highlight under the top outline
+        ImageDraw.Draw(img).line((r, px(1), w - r - 1, px(1)), fill=(255, 255, 255, 80))
+    put_text(img, (w // 2, bh // 2 + (px(1) if state == "p" else 0)), text,
+             font(px(T_BODY), "semibold"), fg or color, "mm")
     return flatten(img, bg)
 
 
@@ -525,7 +532,7 @@ class Btn(tk.Label):
             self.after_cancel(self._transition_job)
             self._transition_job = None
         flash_image = button_image(self.W, self.H, text, True, "n",
-                                   self.backdrop if self.backdrop is not None else self.bgc)
+                                   self.backdrop if self.backdrop is not None else self.bgc, fg=ACCENT)
         self._flash_img = ImageTk.PhotoImage(flash_image)
         self._shown_image = self._target_image = flash_image
         self._transition_photo = self._flash_img
@@ -1114,7 +1121,7 @@ class UpdateDialog:
         w, h = root.winfo_width(), root.winfo_height()
         self.size = (w, h)
         self.bg0 = self._capture(w, h)  # sharp snapshot of the window
-        self.bg1 = Image.blend(self.bg0, Image.new("RGB", (w, h), "#000000"), 0.22)  # sharp, dimmed
+        self.bg1 = Image.blend(self.bg0, Image.new("RGB", (w, h), "#000000"), DIM)  # sharp, dimmed
         self.glass = Image.new("RGB", (w, h), CARD)  # solid card fill (no blur)
         self.m = px(44)  # room around the card for its shadow
         lw, lh = px(self.W) + 2 * self.m, px(self.H) + 2 * self.m
@@ -1286,7 +1293,7 @@ class UpdateDialog:
             frame.paste(lay.convert("RGB"), pos, mask)
             self._show_overlay(frame)
             self.overlay.update_idletasks()  # paint the overlay first ...
-            dim_titlebar(self.root, 0.3 * p)  # ... then dim the title bar, so both change together
+            dim_titlebar(self.root, DIM * p)  # ... then dim the title bar, so both change together
             if t < 1:
                 self._anim_job = self.root.after(8, step)
             else:
@@ -2182,7 +2189,7 @@ class App:
         # headers
         lh = fixed_row(main, px(34))
         lh.grid(row=0, column=0, sticky="ew", padx=gl, pady=(0, px(10)))
-        TextLabel(lh, "Foldr", 24, "semibold", bg=BG).pack(side="left")
+        TextLabel(lh, "Pick a folder", 24, "semibold", bg=BG).pack(side="left")
         rh = fixed_row(main, px(34))
         rh.grid(row=0, column=1, sticky="ew", padx=gr, pady=(0, px(10)))
         TextLabel(rh, "Icons", 24, "semibold", bg=BG).pack(side="left")
