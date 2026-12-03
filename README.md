@@ -72,6 +72,12 @@ This creates `dist\Foldr-Setup-<version>.exe`. The version comes from `foldr/ver
 
 <br>
 
+## Credits
+
+The interface uses the [Allo](https://github.com/joshpuckett/allo) typeface by Josh Puckett, licensed under the [SIL Open Font License 1.1](foldr/fonts/OFL.txt).
+
+<br>
+
 ## Reporting bugs
 
 Open an [issue](https://github.com/mindzy007/foldr/issues/new) and include your Windows version and Foldr version.

@@ -41,24 +41,25 @@ def _version(text):
 
 
 # ------------------------------------------------------------------ theme
-BG = "#202020"
-CARD = "#2B2B2B"
-STROKE = "#383838"
-TEXT = "#FFFFFF"
-SUBTLE = "#9D9D9D"
-ACCENT = "#60CDFF"
-GOOD, BAD = "#6CCB5F", "#FF99A4"
+BG = "#F3F3F3"        # window background
+CARD = "#FFFFFF"      # panels
+STROKE = "#E3E3E3"
+TEXT = "#1A1A1A"
+SUBTLE = "#8A8A8A"
+ACCENT = "#2F7DE1"
+GOOD, BAD = "#2E9E4F", "#D93B4F"
 
-BTN = {  # state -> (fill, border-top, text)
-    "n": ("#2D2D2D", "#353535", TEXT),
-    "h": ("#323232", "#3A3A3A", TEXT),
-    "p": ("#272727", "#2C2C2C", "#C8C8C8"),
+BTN = {  # state -> (fill, border-top, text): grey buttons
+    "n": ("#ECECEC", "#FFFFFF", TEXT),
+    "h": ("#E3E3E3", "#FFFFFF", TEXT),
+    "p": ("#DADADA", "#D0D0D0", "#555555"),
 }
-BLUE = "#5C9DFF"  # primary button blue
-BTN_ACCENT = {
-    "n": (BLUE, None, "#FFFFFF"),
-    "h": ("#77AEFF", None, "#FFFFFF"),
-    "p": ("#4A8AEB", None, "#EEF4FF"),
+BTN_EDGE = {"n": "#D6D6D6", "h": "#CCCCCC", "p": "#C4C4C4"}  # outline colour at the bottom of a button
+BLUE = "#5C9DFF"  # small accents: switch "on", progress bars, selected-size marker
+BTN_ACCENT = {  # primary button (Apply): a slightly stronger grey
+    "n": ("#DCDCDC", "#C6C6C6", TEXT),
+    "h": ("#D3D3D3", "#BDBDBD", TEXT),
+    "p": ("#CACACA", "#B4B4B4", "#555555"),
 }
 
 BTN_W = 112      # every button is this wide
@@ -86,8 +87,8 @@ def z(v):
 
 
 # ------------------------------------------------------------------ rendering
-GAMMA = [int(255 * ((i / 255) ** 0.8) + 0.5) for i in range(256)]  # slightly bolder light-on-dark text
-GAMMA_BOLD = [int(255 * ((i / 255) ** 0.7) + 0.5) for i in range(256)]  # a touch heavier for small labels
+GAMMA = [int(255 * ((i / 255) ** 1.0) + 0.5) for i in range(256)]  # dark-on-light text needs no extra weight
+GAMMA_BOLD = [int(255 * ((i / 255) ** 0.9) + 0.5) for i in range(256)]  # a touch heavier for small labels
 FONT_DIR = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
 SS = 4  # text supersampling: glyphs are drawn unhinted at 4x, then box-filtered down
 
@@ -310,7 +311,7 @@ def button_image(w, h, text, accent, state, bg):
     if accent:
         img = rrect(w, h, px(6), fill, border, px(1))
     else:
-        img = grad_rrect(w, h, px(6), fill, border, fill, px(1))
+        img = grad_rrect(w, h, px(6), fill, border, BTN_EDGE[state], px(1))
     put_text(img, (w // 2, h // 2 + (px(1) if state == "p" else 0)), text, font(px(T_BODY), "medium"), fg, "mm")
     return flatten(img, bg)
 
@@ -321,22 +322,22 @@ def switch_image(t, w, label, label_layer=None):
     if label_layer is None:
         label_layer = Image.new("RGBA", (w, H), (0, 0, 0, 0))
         put_text(label_layer, (pw + px(12), H // 2), label, font(px(T_BODY), "medium"), TEXT,
-                 "lm", GAMMA_BOLD, tracking=0.05, embolden=0.45)
+                 "lm", GAMMA_BOLD, tracking=0.05, embolden=0.2)
     img = label_layer.copy()
     y = (H - ph) // 2
-    pill = rrect(pw, ph, ph // 2, lerp(CARD, BLUE, t), lerp("#9A9A9A", BLUE, t), px(1))
+    pill = rrect(pw, ph, ph // 2, lerp("#E6E6E6", BLUE, t), lerp("#BDBDBD", BLUE, t), px(1))
     img.alpha_composite(pill, (0, y))
     kd = px(14)  # constant knob size
     mg = (ph - kd) // 2
     kx = round(mg + (pw - kd - 2 * mg) * t)
-    knob = rrect(kd, kd, kd // 2, lerp("#CFCFCF", "#FFFFFF", t))
+    knob = rrect(kd, kd, kd // 2, lerp("#8E8E8E", "#FFFFFF", t))
     img.alpha_composite(knob, (kx, y + (ph - kd) // 2))
     return flatten(img, CARD)
 
 
 def row_image(w, path, hover):
     H = px(54)
-    img = rrect(w, H, px(8), "#3A3A3A" if hover else "#333333", "#444444", px(1))
+    img = rrect(w, H, px(8), "#EFEFEF" if hover else "#F7F7F7", "#E4E4E4", px(1))
     tx = px(14)
     maxw = w - tx - px(46)
     name = os.path.basename(path.rstrip("\\/")) or path
@@ -359,8 +360,8 @@ def _mtime(path):
 
 def _card_image(thumb, state, name=""):
     w, h = zw(CARD_W), z(CARD_SIZE)
-    fill = {"n": "#333333", "h": "#363636", "s": "#3C3C3C"}[state]
-    border = {"s": "#515151", "h": fill, "n": "#404040"}[state]  # no outline on hover
+    fill = {"n": "#F4F4F4", "h": "#F1F1F1", "s": "#EAEAEA"}[state]
+    border = {"s": "#CFCFCF", "h": fill, "n": "#E8E8E8"}[state]  # no outline on hover
     if state == "n":  # idle: no tile, only the icon + name; the tile appears on hover/selection
         img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     else:
@@ -369,7 +370,7 @@ def _card_image(thumb, state, name=""):
         img.alpha_composite(thumb, ((w - thumb.width) // 2, z(8) + (z(60) - thumb.height) // 2))
     if name:
         f = font(px(T_CAP) if ICON_ZOOM <= 1 else z(T_CAP), "mediumplus")  # same size for every name
-        put_text(img, (w // 2, z(83)), fit(name, f, w - px(10)), f, "#FFFFFF", "mm", embolden=0.45)
+        put_text(img, (w // 2, z(83)), fit(name, f, w - px(10)), f, TEXT, "mm", embolden=0.2)
     return flatten(img, CARD)
 
 
@@ -416,11 +417,11 @@ class TextLabel(tk.Label):
         self.configure(image=self.photo)
 
 
-FOOT_SIZE, FOOT_TEXT = 13, "#B8B8B8"  # status bar text (status + segments share these)
-BAR = "#1C1C1C"        # status bar fill
-TOOLBAR_BG = "#232323"  # icon toolbar (a touch lighter than the status bar)
-BAR_HOVER = "#2B2B2B"  # status bar segment hover fill
-BAR_LINE = "#383838"   # status bar dividers
+FOOT_SIZE, FOOT_TEXT = 13, "#6B6B6B"  # status bar text (status + segments share these)
+BAR = "#EDEDED"        # status bar fill
+TOOLBAR_BG = "#F7F7F7"  # icon toolbar (a touch lighter than the status bar)
+BAR_HOVER = "#E2E2E2"  # status bar segment hover fill
+BAR_LINE = "#D6D6D6"   # status bar dividers
 
 
 class Seg(tk.Label):
@@ -444,7 +445,7 @@ class Seg(tk.Label):
         f = font(px(FOOT_SIZE), "semibold")  # status bar segments: same weight as the update popup text
         self.W = int(f.getlength(text)) + px(32) + 1
         self.images = {}
-        for state, col in (("n", self.color), ("h", "#FFFFFF"), ("p", "#9A9A9A")):
+        for state, col in (("n", self.color), ("h", "#1A1A1A"), ("p", "#8A8A8A")):
             img = Image.new("RGBA", (self.W, self.H), self.bgc)
             d = ImageDraw.Draw(img)
             d.rectangle((0, 0, 0, self.H), fill=self.bgc)
@@ -654,7 +655,7 @@ class FluentScroll(tk.Canvas):
             big = Image.new("L", (maxw * ss, th * ss), 0)
             ImageDraw.Draw(big).rounded_rectangle(
                 ((maxw - wf) * ss, 0, maxw * ss - 1, th * ss - 1), radius=wf * ss / 2, fill=255)
-            color = lerp(self.bgc, lerp("#555555", "#8A8A8A", q / 48), v / 16)  # darker; fades into bg
+            color = lerp(self.bgc, lerp("#C2C2C2", "#9C9C9C", q / 48), v / 16)  # darker; fades into bg
             img = Image.new("RGBA", (maxw, th), color)
             img.putalpha(big.resize((maxw, th), Image.Resampling.LANCZOS))
             self._cache[key] = ImageTk.PhotoImage(flatten(img, self.bgc))
@@ -870,7 +871,7 @@ class FolderDropZone(tk.Canvas):
             strip = strip.transpose(Image.Transpose.TRANSPOSE)
         if flip:
             strip = strip.transpose(Image.Transpose.FLIP_LEFT_RIGHT if vertical else Image.Transpose.FLIP_TOP_BOTTOM)
-        edge = Image.new("RGBA", strip.size, "#666666")
+        edge = Image.new("RGBA", strip.size, "#B8B8B8")
         edge.putalpha(strip)
         return ImageTk.PhotoImage(edge)
 
@@ -984,7 +985,7 @@ def _dashed_rounded_border(width, height, x0, y0, x1, y1, radius):
         position += dash + gap
 
     mask = image.resize((width, height), Image.Resampling.LANCZOS)
-    border = Image.new("RGBA", (width, height), "#666666")
+    border = Image.new("RGBA", (width, height), "#B8B8B8")
     border.putalpha(mask)
     return border
 
@@ -1113,8 +1114,8 @@ class UpdateDialog:
         w, h = root.winfo_width(), root.winfo_height()
         self.size = (w, h)
         self.bg0 = self._capture(w, h)  # sharp snapshot of the window
-        self.bg1 = Image.blend(self.bg0, Image.new("RGB", (w, h), "#000000"), 0.3)  # sharp, dimmed
-        self.glass = Image.new("RGB", (w, h), "#202020")  # solid card fill (no blur)
+        self.bg1 = Image.blend(self.bg0, Image.new("RGB", (w, h), "#000000"), 0.22)  # sharp, dimmed
+        self.glass = Image.new("RGB", (w, h), CARD)  # solid card fill (no blur)
         self.m = px(44)  # room around the card for its shadow
         lw, lh = px(self.W) + 2 * self.m, px(self.H) + 2 * self.m
         self.pos = ((w - lw) // 2, (h - lh) // 2)
@@ -1142,7 +1143,7 @@ class UpdateDialog:
         sh = Image.new("RGBA", (lw, lh), (0, 0, 0, 0))
         m = self.m
         ImageDraw.Draw(sh).rounded_rectangle(
-            (m, m + px(8), m + px(self.W), m + px(self.H) + px(8)), px(10), fill=(0, 0, 0, 170))
+            (m, m + px(8), m + px(self.W), m + px(self.H) + px(8)), px(10), fill=(0, 0, 0, 70))
         return sh.filter(ImageFilter.GaussianBlur(px(12)))
 
     def _shape(self):
@@ -1156,8 +1157,8 @@ class UpdateDialog:
         img.putalpha(outer)
         inner = Image.new("L", (W, H), 0)
         inner.paste(rrect(W - 2 * bd, H - 2 * bd, r - bd, "#FFFFFF").getchannel("A"), (bd, bd))
-        ring = Image.new("RGBA", (W, H), (255, 255, 255, 0))
-        ring.putalpha(ImageChops.subtract(outer, inner).point(lambda v: int(v * 0.07)))
+        ring = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ring.putalpha(ImageChops.subtract(outer, inner).point(lambda v: int(v * 0.12)))
         img.alpha_composite(ring)
         self._bases["shape"] = img
         return img
@@ -1195,7 +1196,7 @@ class UpdateDialog:
         if self.mode != "ask":
             pad = px(24)
             bw, bh, y = px(self.W) - 2 * pad, px(6), px(92)
-            img.alpha_composite(rrect(bw, bh, bh // 2, "#3D3D3D"), (pad, y))
+            img.alpha_composite(rrect(bw, bh, bh // 2, "#E4E4E4"), (pad, y))
             fw = max(bh, int(bw * min(1.0, self.shown)))
             img.alpha_composite(rrect(fw, bh, bh // 2, BLUE), (pad, y))
         if text:
@@ -1460,7 +1461,8 @@ def dark_titlebar(root):
         user32.GetParent.restype = wintypes.HWND
         hwnd = user32.GetParent(root.winfo_id())
         dwm = ctypes.windll.dwmapi.DwmSetWindowAttribute
-        for attr, val in ((20, 1), (19, 1), (35, 0x00202020), (36, 0x00FFFFFF)):
+        bgr = lambda h: int(h[5:7] + h[3:5] + h[1:3], 16)  # "#RRGGBB" -> COLORREF 0x00BBGGRR
+        for attr, val in ((20, 0), (19, 0), (35, bgr(BG)), (36, bgr(TEXT))):
             dwm(hwnd, attr, ctypes.byref(ctypes.c_int(val)), 4)
     except Exception:
         pass
@@ -1473,7 +1475,7 @@ def dim_titlebar(root, amount):
         user32.GetParent.argtypes = [wintypes.HWND]
         user32.GetParent.restype = wintypes.HWND
         hwnd = user32.GetParent(root.winfo_id())
-        v = int(round(0x20 * (1 - amount)))
+        v = int(round(int(BG[1:3], 16) * (1 - amount)))
         ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(ctypes.c_int(v * 0x010101)), 4)
     except Exception:
         pass
@@ -1633,19 +1635,19 @@ def commandbar_image(w, h, pals, active, A, bg=None):
     sw, inset = px(32), px(2)
     seg_w = sw * len(ZOOMS) + inset * 2
     seg_x = w - pad - seg_w
-    img.alpha_composite(rrect(seg_w, sh, px(6), (255, 255, 255, 12), (255, 255, 255, 30), px(1)), (seg_x, y0))
+    img.alpha_composite(rrect(seg_w, sh, px(6), (0, 0, 0, 10), (0, 0, 0, 22), px(1)), (seg_x, y0))
     for i, (zk, _) in enumerate(ZOOMS):
         x = seg_x + inset + i * sw
         key = ("zoom", zk)
         near = g(("seg", i))  # 1 when this segment is the selected one
         hv = g(("hov", key)) * (1 - near)
         if hv > 0.01:
-            img.alpha_composite(rrect(sw, sh - 2 * inset, px(4), (255, 255, 255, int(24 * hv))),
+            img.alpha_composite(rrect(sw, sh - 2 * inset, px(4), (0, 0, 0, int(14 * hv))),
                                 (x, y0 + inset))
         draw_grid_glyph(img, x + sw / 2, y0 + sh / 2 - px(1) * near, 4 - i, lerp(SUBTLE, TEXT, near))
         regions.append((x, y0, x + sw, y0 + sh, key))
     hx = seg_x + inset + g("seg") * sw  # the pill glides to the clicked button
-    img.alpha_composite(rrect(sw, sh - 2 * inset, px(4), (255, 255, 255, 40)), (int(round(hx)), y0 + inset))
+    img.alpha_composite(rrect(sw, sh - 2 * inset, px(4), (255, 255, 255, 255), (0, 0, 0, 26), px(1)), (int(round(hx)), y0 + inset))
     img.alpha_composite(rrect(px(12), max(2, px(2)), px(1), BLUE),
                         (int(round(hx)) + (sw - px(12)) // 2, y0 + sh - inset - px(4)))
     # the highlight sits above the idle glyphs, so draw the glyphs again on top of it
@@ -1660,10 +1662,10 @@ def commandbar_image(w, h, pals, active, A, bg=None):
     bx = seg_x - gap - bw
     hv, mo = g(("hov", ("sort", None))), g("menu")
     if hv > 0.01 or mo > 0.01:
-        img.alpha_composite(rrect(bw, sh, px(6), (255, 255, 255, int(20 * hv + 8 * mo)),
-                                  (255, 255, 255, int(32 * mo)) if mo > 0.02 else None, px(1)), (bx, y0))
+        img.alpha_composite(rrect(bw, sh, px(6), (0, 0, 0, int(14 * hv + 8 * mo)),
+                                  (0, 0, 0, int(30 * mo)) if mo > 0.02 else None, px(1)), (bx, y0))
     draw_sort_glyph(img, bx + px(10) + px(9), y0 + sh / 2, TEXT)
-    put_text(img, (bx + px(10) + px(18) + px(6), y0 + sh // 2), label, f, TEXT, "lm", embolden=0.45)
+    put_text(img, (bx + px(10) + px(18) + px(6), y0 + sh // 2), label, f, TEXT, "lm", embolden=0.2)
     draw_chevron(img, bx + bw - px(8) - px(6), y0 + sh / 2, SUBTLE, mo)
     regions.append((bx, y0, bx + bw, y0 + sh, ("sort", None)))
     # ---- color swatches
@@ -1676,13 +1678,13 @@ def commandbar_image(w, h, pals, active, A, bg=None):
             key = ("pal", name)
             sel, hv = g(("sel", name)), g(("hov", key))
             if hv * (1 - sel) > 0.01:
-                img.alpha_composite(rrect(cell, cell, px(6), (255, 255, 255, int(24 * hv * (1 - sel)))),
+                img.alpha_composite(rrect(cell, cell, px(6), (0, 0, 0, int(14 * hv * (1 - sel)))),
                                     (x, int(cy - cell / 2)))
             cx = x + cell / 2
             draw_circle(img, cx, cy, px(8.5) + (px(7.5) - px(8.5)) * sel + px(0.6) * hv * (1 - sel), fill=color)
             if sel > 0.02:  # the white ring grows in around the swatch
                 draw_circle(img, cx, cy, px(9.5) + (px(11) - px(9.5)) * sel,
-                            outline=(255, 255, 255, int(255 * sel)), width=max(1.5, 1.7 * S))
+                            outline=(26, 26, 26, int(255 * sel)), width=max(1.5, 1.7 * S))
             regions.append((x, int(cy - cell / 2), x + cell, int(cy + cell / 2), key))
             x += cell + px(1)
     return flatten(img, CARD), regions
@@ -1702,13 +1704,13 @@ class Flyout(tk.Toplevel):
         self._base = self._frost(backdrop)
         self.x, self.y, self.slide = int(x_right - self.W), int(y), px(8)
         self.overrideredirect(True)
-        self.configure(bg="#2C2C2C")
+        self.configure(bg=CARD)
         try:
             self.attributes("-topmost", True)
             self.attributes("-alpha", 0.0)
         except tk.TclError:
             pass
-        self.label = tk.Label(self, bd=0, highlightthickness=0, bg="#2C2C2C")
+        self.label = tk.Label(self, bd=0, highlightthickness=0, bg=CARD)
         self.label.pack()
         self.geometry(f"{self.W}x{self.H}+{self.x}+{self.y - self.slide}")
         self.update_idletasks()
@@ -1728,8 +1730,8 @@ class Flyout(tk.Toplevel):
             small = backdrop.resize((max(1, self.W // f), max(1, self.H // f)), Image.Resampling.BOX)
             blur = small.filter(ImageFilter.GaussianBlur(max(1.0, px(14) / f))).resize(
                 (self.W, self.H), Image.Resampling.BICUBIC)
-            return Image.blend(blur, Image.new("RGB", blur.size, "#262626"), 0.72)
-        return Image.new("RGB", (self.W, self.H), "#2C2C2C")
+            return Image.blend(blur, Image.new("RGB", blur.size, CARD), 0.88)
+        return Image.new("RGB", (self.W, self.H), CARD)
 
     def _no_activate(self):
         """Show the menu without activating it, so the main window keeps its active look
@@ -1748,7 +1750,7 @@ class Flyout(tk.Toplevel):
             hwnd = ctypes.windll.user32.GetParent(self.winfo_id()) or self.winfo_id()
             dwm = ctypes.windll.dwmapi.DwmSetWindowAttribute
             dwm(hwnd, 33, ctypes.byref(ctypes.c_int(2)), 4)         # DWMWA_WINDOW_CORNER_PREFERENCE = round
-            dwm(hwnd, 34, ctypes.byref(ctypes.c_int(0x454545)), 4)  # DWMWA_BORDER_COLOR
+            dwm(hwnd, 34, ctypes.byref(ctypes.c_int(0xD9D9D9)), 4)  # DWMWA_BORDER_COLOR
         except Exception:
             pass
 
@@ -1778,18 +1780,18 @@ class Flyout(tk.Toplevel):
     def _draw(self):
         W, H, ih, pad = self.W, self.H, self.ih, self.pad
         img = self._base.convert("RGBA")  # square; Windows rounds the window
-        ImageDraw.Draw(img).rectangle((0, 0, W - 1, H - 1), outline="#4A4A4A", width=px(1))
+        ImageDraw.Draw(img).rectangle((0, 0, W - 1, H - 1), outline="#D9D9D9", width=px(1))
         f = font(px(T_BODY), "mediumplus")
         for i, (key, text) in enumerate(self.items):
             y = pad + i * ih
             if self.hv[i] > 0.01:
-                img.alpha_composite(rrect(W - 2 * pad, ih - px(4), px(5), (255, 255, 255, int(26 * self.hv[i]))),
+                img.alpha_composite(rrect(W - 2 * pad, ih - px(4), px(5), (0, 0, 0, int(12 * self.hv[i]))),
                                     (pad, y + px(2)))
             if key == self.active:
                 img.alpha_composite(rrect(max(2, px(3)), px(16), px(2), BLUE),
                                     (pad + px(1), y + (ih - px(16)) // 2))
-            put_text(img, (pad + px(16), y + ih // 2), text, f, TEXT, "lm", embolden=0.45)
-        self.photo = ImageTk.PhotoImage(flatten(img, "#2C2C2C"))
+            put_text(img, (pad + px(16), y + ih // 2), text, f, TEXT, "lm", embolden=0.2)
+        self.photo = ImageTk.PhotoImage(flatten(img, CARD))
         self.label.configure(image=self.photo)
 
     def _animate(self):
