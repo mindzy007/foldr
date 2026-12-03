@@ -2268,48 +2268,48 @@ def _glyph(kind, size, color, opacity=1.0):
     return layer
 
 
-class ThemeToggle(tk.Label):
-    """Status-bar switch: a plain pill with one knob; the knob shows a sun (light theme) or a moon
-    (dark theme). The knob glides across, then the app switches theme."""
-    FRAMES = 30
+class ThemeSelector(tk.Label):
+    """Status-bar selector with a sun and a moon segment. A highlight slides to the chosen one, then the app switches theme."""
+    FRAMES = 24
     DURATION = 150
     EASE = staticmethod(bezier(0.3, 0, 0.2, 1))
 
     def __init__(self, master, dark, command):
-        self.H, self.pw, self.ph, self.side = px(34), px(40), px(20), px(14)
-        self.W = self.pw + 2 * self.side + 1
+        self.H, self.cw, self.sh, self.inset, self.side = px(34), px(30), px(24), px(2), px(14)
+        self.seg_w = 2 * self.cw + 2 * self.inset
+        self.W = self.seg_w + 2 * self.side + 1
         n = self.FRAMES - 1
         self.frames = cached_asset(
-            ("toggle",), lambda: [ImageTk.PhotoImage(self._image(i / n)) for i in range(self.FRAMES)])
+            ("theme-selector",), lambda: [ImageTk.PhotoImage(self._image(i / n)) for i in range(self.FRAMES)])
         self.dark, self.command = dark, command
         self.p = self.start = self.target = 1.0 if dark else 0.0
         self._job, self._t0, self._done = None, 0.0, False
         super().__init__(master, image=self.frames[n if dark else 0], bd=0, highlightthickness=0,
                          bg=BAR, cursor="hand2")
-        self.bind("<Button-1>", self._toggle)
+        self.bind("<Button-1>", self._click)
 
     def _image(self, t):
         img = Image.new("RGBA", (self.W, self.H), BAR)
         ImageDraw.Draw(img).line([(0, self.H * 0.3), (0, self.H * 0.7)], fill=BAR_LINE, width=1)
-        x0, y0 = self.side, (self.H - self.ph) // 2
-        img.alpha_composite(rrect(self.pw, self.ph, self.ph // 2, lerp("#CFCFCF", "#484848", t)), (x0, y0))
-        mg = px(3)
-        kd = self.ph - 2 * mg
-        gs = int(kd * 0.7)
-        kx = x0 + mg + (self.pw - kd - 2 * mg) * t
-        img.alpha_composite(rrect(kd, kd, kd // 2, "#FFFFFF"), (round(kx), y0 + mg))
-        gx, gy = round(kx + kd / 2 - gs / 2), round(y0 + self.ph / 2 - gs / 2)
-        swap = min(1.0, max(0.0, (t - 0.2) / 0.6))
-        for kind, color, a in (("sun", "#5C5C5C", 1 - swap), ("moon", "#5C5C5C", swap)):
-            if a > 0.01:
-                img.alpha_composite(_glyph(kind, gs, color, a), (gx, gy))
+        x0, y0 = self.side, (self.H - self.sh) // 2
+        img.alpha_composite(rrect(self.seg_w, self.sh, px(6), ov(10), ov(22), px(1)), (x0, y0))
+        img.alpha_composite(rrect(self.cw, self.sh - 2 * self.inset, px(4), PILL, PILL_EDGE, px(1)),
+                            (round(x0 + self.inset + t * self.cw), y0 + self.inset))
+        gs = px(14)
+        for i, kind in enumerate(("sun", "moon")):
+            color = lerp(SUBTLE, TEXT, (1 - t) if i == 0 else t)
+            cx = x0 + self.inset + self.cw * (i + 0.5)
+            img.alpha_composite(_glyph(kind, gs, color), (round(cx - gs / 2), round(y0 + self.sh / 2 - gs / 2)))
         return flatten(img, BAR)
 
-    def _toggle(self, e):
+    def _click(self, e):
         if self._job is not None or self._done:
             return
-        self.dark = not self.dark
-        self.start, self.target = self.p, 1.0 if self.dark else 0.0
+        dark = e.x >= self.side + self.seg_w / 2
+        if dark == self.dark:
+            return
+        self.dark = dark
+        self.start, self.target = self.p, 1.0 if dark else 0.0
         self._t0 = time.perf_counter()
         self._step()
 
@@ -2322,7 +2322,6 @@ class ThemeToggle(tk.Label):
         else:
             self._job, self._done = None, True
             self.after(1, lambda: self.command("dark" if self.dark else "light"))
-
 
 def grab_window(root):
     """The window's client area as a PIL image, taken from Windows' own copy of the window (so it
@@ -2646,8 +2645,8 @@ class App:
         Seg(sb, f"v{APP_VERSION}").pack(side="right", padx=(0, px(8)))
         self.update_btn = Seg(sb, "Check for Updates", self.check_updates)
         self.update_btn.pack(side="right")
-        self.theme_toggle = ThemeToggle(sb, self.theme == "dark", self.set_theme)
-        self.theme_toggle.pack(side="right")
+        self.theme_selector = ThemeSelector(sb, self.theme == "dark", self.set_theme)
+        self.theme_selector.pack(side="right")
         self.admin_btn = Seg(sb, "Run as admin", self.restart_admin)
         self.log_btn = Seg(sb, "View log", self.open_log)
         self.status = TextLabel(sb, "Drag folders in, pick an icon, hit Apply", FOOT_SIZE,
@@ -3015,7 +3014,7 @@ class App:
         def widgets():
             scratch = tk.Frame(self.root)
             try:
-                ThemeToggle(scratch, other == "dark", lambda name: None)
+                ThemeSelector(scratch, other == "dark", lambda name: None)
                 for label, value in (("Include subfolders", True), ("Include hidden folders", False)):
                     Switch(scratch, label, value, lambda v: None, px(240))
                 for text, accent in (("Add folder", False), ("Apply", True), ("Reset", False),
