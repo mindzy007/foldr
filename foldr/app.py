@@ -49,22 +49,22 @@ SUBTLE = "#8A8A8A"
 ACCENT = "#2F7DE1"
 GOOD, BAD = "#2E9E4F", "#D93B4F"
 
-BTN = {  # state -> (fill, outline at top, outline at bottom, text): one grey style for every button
+BTN = {
     "n": ("#E4E4E4", "#D6D6D6", "#CBCBCB", TEXT),
     "h": ("#DDDDDD", "#D0D0D0", "#C4C4C4", TEXT),
     "p": ("#D6D6D6", "#C8C8C8", "#C0C0C0", "#444444"),
 }
-BLUE = "#5C9DFF"  # small accents: switch "on", progress bars, selected-size marker
+BLUE = "#5C9DFF"
 
-DIM = 0.22       # how far the window darkens behind a popup (body and title bar use the same value)
-BTN_W = 112      # every button is this wide
-PAD = 16         # padding inside panels
-CARD_SIZE = 104  # icon card height
-CARD_W = 104  # icon card width (slightly narrower = less side padding)
-T_BODY, T_CAP = 14, 13  # font sizes
+DIM = 0.22
+BTN_W = 112
+PAD = 16
+CARD_SIZE = 104
+CARD_W = 104
+T_BODY, T_CAP = 14, 13
 
-S = 1.0  # UI scale, set once the window exists
-ICON_ZOOM = 1.0  # icon grid size (toolbar: S / M / L)
+S = 1.0
+ICON_ZOOM = 1.0
 
 
 def px(v):
@@ -81,11 +81,10 @@ def z(v):
     return max(1, int(round(v * S * ICON_ZOOM)))
 
 
-# ------------------------------------------------------------------ rendering
-GAMMA = [int(255 * ((i / 255) ** 1.0) + 0.5) for i in range(256)]  # dark-on-light text needs no extra weight
-GAMMA_BOLD = [int(255 * ((i / 255) ** 0.9) + 0.5) for i in range(256)]  # a touch heavier for small labels
+GAMMA = [int(255 * ((i / 255) ** 1.0) + 0.5) for i in range(256)]
+GAMMA_BOLD = [int(255 * ((i / 255) ** 0.9) + 0.5) for i in range(256)]
 FONT_DIR = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
-SS = 4  # text supersampling: glyphs are drawn unhinted at 4x, then box-filtered down
+SS = 4
 
 
 class HQFont:
@@ -99,7 +98,7 @@ class HQFont:
         if variable:
             try:
                 logical = size / max(S, 0.5)
-                opsz = max(14, min(36, logical))  # optical size: 'Text' cut, 'Display' when large
+                opsz = max(14, min(36, logical))
                 vals = []
                 for ax in self.big.get_variation_axes():
                     name = ax["name"]
@@ -121,7 +120,6 @@ class HQFont:
 @lru_cache(maxsize=None)
 def font(size, weight="regular"):
     wght = {"regular": 400, "medium": 500, "mediumplus": 560, "semibold": 600, "bold": 700}[weight]
-    # same as Kernel: a bundled "fonts" folder next to the app wins (variable or static files)
     fdir = os.path.join(BUNDLE, "fonts")
     if os.path.isdir(fdir):
         files = sorted(f for f in os.listdir(fdir) if f.lower().endswith((".ttf", ".otf")))
@@ -134,7 +132,7 @@ def font(size, weight="regular"):
                 return HQFont(os.path.join(fdir, pick), size, wght, variable=True)
             except OSError:
                 pass
-    var = os.path.join(FONT_DIR, "SegUIVar.ttf")  # fallback: Segoe UI Variable (Windows 11)
+    var = os.path.join(FONT_DIR, "SegUIVar.ttf")
     if os.path.isfile(var):
         try:
             return HQFont(var, size, wght, variable=True)
@@ -165,7 +163,7 @@ def bezier(x1, y1, x2, y2):
         if t >= 1:
             return 1.0
         lo, hi = 0.0, 1.0
-        for _ in range(24):  # solve x(u) = t
+        for _ in range(24):
             u = (lo + hi) / 2
             if 3 * (1 - u) ** 2 * u * x1 + 3 * (1 - u) * u * u * x2 + u ** 3 < t:
                 lo = u
@@ -195,11 +193,11 @@ def put_text(img, xy, text, fnt, color, anchor="la", gamma=None, tracking=0.0, e
         def render(stroke):
             big = Image.new("L", (img.width * SS, img.height * SS), 0)
             d = ImageDraw.Draw(big)
-            if tracking:  # letter-spacing as a fraction of the font size (0.02 = 2%)
+            if tracking:
                 extra = tracking * fnt.size * SS
                 total = fnt.big.getlength(text) + extra * (len(text) - 1)
                 x0 = xy[0] * SS - (total / 2 if anchor[0] == "m" else total if anchor[0] == "r" else 0)
-                for i, ch in enumerate(text):  # prefix lengths keep kerning intact
+                for i, ch in enumerate(text):
                     d.text((round(x0 + fnt.big.getlength(text[:i]) + extra * i), round(xy[1] * SS)),
                            ch, font=fnt.big, fill=255, anchor="l" + anchor[1],
                            stroke_width=stroke, stroke_fill=255)
@@ -209,7 +207,7 @@ def put_text(img, xy, text, fnt, color, anchor="la", gamma=None, tracking=0.0, e
             return big.resize(img.size, Image.Resampling.BOX)
 
         mask = render(0)
-        if embolden:  # 0..1: blend toward a version thickened by 0.25px per side
+        if embolden:
             mask = Image.blend(mask, render(1), min(1.0, embolden))
     else:
         mask = Image.new("L", img.size, 0)
@@ -288,8 +286,8 @@ def text_image(text, size, weight, color, bg):
 def grad_rrect(w, h, r, fill, top, bottom, bw=1, ss=4):
     """Rounded button with a fill and a 1px border that fades from `top` to `bottom`."""
     outer = rrect(w, h, r, "#FFFFFF", ss=ss).getchannel("A")
-    grad = Image.linear_gradient("L").resize((w, h), Image.Resampling.BILINEAR)  # 0 top -> 255 bottom
-    grad = grad.point(lambda v: min(255, int(v * 3.2)))  # fade out over the top ~third
+    grad = Image.linear_gradient("L").resize((w, h), Image.Resampling.BILINEAR)
+    grad = grad.point(lambda v: min(255, int(v * 3.2)))
     ring = Image.merge("RGB", [Image.new("L", (w, h), 0)] * 3)
     c1 = tuple(int(top[i:i + 2], 16) for i in (1, 3, 5))
     c2 = tuple(int(bottom[i:i + 2], 16) for i in (1, 3, 5))
@@ -305,10 +303,10 @@ def button_image(w, h, text, accent, state, bg, fg=None):
     """Grey button: soft shadow underneath, thin outline, light highlight along the top edge.
     `accent` is kept for the callers but every button now looks the same."""
     fill, top, bottom, color = BTN[state]
-    room = px(2)  # space under the button for its shadow
+    room = px(2)
     bh, r = h - room, px(7)
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    if state != "p":  # pressed buttons sit flat (no shadow)
+    if state != "p":
         mask = Image.new("L", (w, h), 0)
         ImageDraw.Draw(mask).rounded_rectangle((px(1), px(1), w - px(1) - 1, h - 1), r, fill=255)
         mask = mask.filter(ImageFilter.GaussianBlur(px(1.2))).point(lambda v: int(v * 0.06))
@@ -316,8 +314,8 @@ def button_image(w, h, text, accent, state, bg, fg=None):
         shadow.putalpha(mask)
         img.alpha_composite(shadow)
     img.alpha_composite(grad_rrect(w, bh, r, fill, top, bottom, px(1)))
-    if state != "p":  # faint inner highlight under the top outline
-        ImageDraw.Draw(img).line((r, px(1), w - r - 1, px(1)), fill=(255, 255, 255, 80))
+    if state != "p":
+        ImageDraw.Draw(img).line((r, px(1), w - r - 1, px(1)), fill=HILITE)
     put_text(img, (w // 2, bh // 2 + (px(1) if state == "p" else 0)), text,
              font(px(T_BODY), "semibold"), fg or color, "mm")
     return flatten(img, bg)
@@ -328,16 +326,16 @@ def switch_image(t, w, label, label_layer=None):
     H, pw, ph = px(32), px(48), px(24)
     if label_layer is None:
         label_layer = Image.new("RGBA", (w, H), (0, 0, 0, 0))
-        put_text(label_layer, (pw + px(12), H // 2), label, font(px(T_BODY), "medium"), TEXT,
-                 "lm", GAMMA_BOLD, tracking=0.05, embolden=0.2)
+        put_text(label_layer, (pw + px(12), H // 2), label, font(px(T_BODY), "mediumplus"), TEXT,
+                 "lm", GAMMA_BOLD, embolden=0.2)
     img = label_layer.copy()
     y = (H - ph) // 2
-    pill = rrect(pw, ph, ph // 2, lerp("#E6E6E6", BLUE, t), lerp("#BDBDBD", BLUE, t), px(1))
+    pill = rrect(pw, ph, ph // 2, lerp(SW_OFF, BLUE, t), lerp(SW_OFF_EDGE, BLUE, t), px(1))
     img.alpha_composite(pill, (0, y))
-    kd = px(14)  # constant knob size
+    kd = px(14)
     mg = (ph - kd) // 2
     kx = round(mg + (pw - kd - 2 * mg) * t)
-    knob = rrect(kd, kd, kd // 2, lerp("#8E8E8E", "#FFFFFF", t))
+    knob = rrect(kd, kd, kd // 2, lerp(SW_KNOB_OFF, "#FFFFFF", t))
     img.alpha_composite(knob, (kx, y + (ph - kd) // 2))
     return flatten(img, CARD)
 
@@ -361,7 +359,7 @@ def crisp_rrect(w, h, r, fill, border, bw, ss=8):
 
 def row_image(w, path, hover):
     H = px(54)
-    img = crisp_rrect(w, H, px(8), "#EFEFEF" if hover else "#F7F7F7", "#E4E4E4", px(1))
+    img = crisp_rrect(w, H, px(8), ROW_H if hover else ROW, ROW_EDGE, px(1))
     tx = px(14)
     maxw = w - tx - px(46)
     name = os.path.basename(path.rstrip("\\/")) or path
@@ -372,7 +370,7 @@ def row_image(w, path, hover):
     return flatten(img, CARD)
 
 
-_THUMBS, _CARDS, _PHOTOS = {}, {}, {}  # zoom-aware caches: switching sizes reuses finished art
+_THUMBS, _CARDS, _PHOTOS = {}, {}, {}
 
 
 def _mtime(path):
@@ -384,16 +382,16 @@ def _mtime(path):
 
 def _card_image(thumb, state, name=""):
     w, h = zw(CARD_W), z(CARD_SIZE)
-    fill = {"n": "#F6F6F6", "h": "#F5F5F5", "s": "#EFEFEF"}[state]
-    border = {"s": "#E0E0E0", "h": fill, "n": "#EBEBEB"}[state]  # no outline on hover; soft one when selected
-    if state == "n":  # idle: no tile, only the icon + name; the tile appears on hover/selection
+    fill = TILE_FILL[state]
+    border = {"s": TILE_EDGE_S, "h": fill, "n": TILE_EDGE_N}[state]
+    if state == "n":
         img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     else:
         img = crisp_rrect(w, h, px(10), fill, border, px(1))
     if thumb is not None:
         img.alpha_composite(thumb, ((w - thumb.width) // 2, z(8) + (z(60) - thumb.height) // 2))
     if name:
-        f = font(px(T_CAP) if ICON_ZOOM <= 1 else z(T_CAP), "mediumplus")  # same size for every name
+        f = font(px(T_CAP) if ICON_ZOOM <= 1 else z(T_CAP), "mediumplus")
         put_text(img, (w // 2, z(83)), fit(name, f, w - px(10)), f, TEXT, "mm", embolden=0.2)
     return flatten(img, CARD)
 
@@ -401,7 +399,7 @@ def _card_image(thumb, state, name=""):
 def card_image(thumb, state, name="", path=None):
     if path is None:
         return _card_image(thumb, state, name)
-    key = (path, _mtime(path), state, name, ICON_ZOOM, S)
+    key = (path, _mtime(path), state, name, ICON_ZOOM, S, THEME)
     if key not in _CARDS:
         _CARDS[key] = _card_image(thumb, state, name)
     return _CARDS[key]
@@ -427,9 +425,10 @@ def make_thumb(path):
     return _THUMBS[key]
 
 
-# ------------------------------------------------------------------ widgets
 class TextLabel(tk.Label):
-    def __init__(self, master, text, size=T_BODY, weight="regular", color=TEXT, bg=CARD):
+    def __init__(self, master, text, size=T_BODY, weight="regular", color=None, bg=None):
+        color = TEXT if color is None else color
+        bg = CARD if bg is None else bg
         super().__init__(master, bd=0, highlightthickness=0, bg=bg)
         self.fsize, self.fweight, self.fbg, self.fcolor = size, weight, bg, color
         self.set(text)
@@ -441,18 +440,20 @@ class TextLabel(tk.Label):
         self.configure(image=self.photo)
 
 
-FOOT_SIZE, FOOT_TEXT = 13, "#6B6B6B"  # status bar text (status + segments share these)
-BAR = "#EDEDED"        # status bar fill
-TOOLBAR_BG = "#F7F7F7"  # icon toolbar (a touch lighter than the status bar)
-BAR_HOVER = "#E2E2E2"  # status bar segment hover fill
-BAR_LINE = "#D6D6D6"   # status bar dividers
+FOOT_SIZE, FOOT_TEXT = 13, "#6B6B6B"
+BAR = "#EDEDED"
+TOOLBAR_BG = "#F7F7F7"
+BAR_HOVER = "#E2E2E2"
+BAR_LINE = "#D6D6D6"
 
 
 class Seg(tk.Label):
     """Fluent status-bar segment: text with a divider on its left edge.
     Clickable segments fade to a lighter fill on hover."""
 
-    def __init__(self, master, text, command=None, color=FOOT_TEXT, bg=BAR):
+    def __init__(self, master, text, command=None, color=None, bg=None):
+        color = FOOT_TEXT if color is None else color
+        bg = BAR if bg is None else bg
         self.H, self.color, self.bgc, self.command = px(34), color, bg, command
         self._build(text)
         super().__init__(master, image=self.photos["n"], bd=0, highlightthickness=0, bg=bg,
@@ -466,10 +467,10 @@ class Seg(tk.Label):
             self.bind("<ButtonRelease-1>", self._release)
 
     def _build(self, text):
-        f = font(px(FOOT_SIZE), "semibold")  # status bar segments: same weight as the update popup text
+        f = font(px(FOOT_SIZE), "semibold")
         self.W = int(f.getlength(text)) + px(32) + 1
         self.images = {}
-        for state, col in (("n", self.color), ("h", "#1A1A1A"), ("p", "#8A8A8A")):
+        for state, col in (("n", self.color), ("h", TEXT), ("p", SUBTLE)):
             img = Image.new("RGBA", (self.W, self.H), self.bgc)
             d = ImageDraw.Draw(img)
             d.rectangle((0, 0, 0, self.H), fill=self.bgc)
@@ -497,9 +498,10 @@ class Seg(tk.Label):
 class Btn(tk.Label):
     """Fixed-width button (all buttons share BTN_W), text centered."""
 
-    def __init__(self, master, text, command, accent=False, bg=BG, width=None, backdrop=None):
+    def __init__(self, master, text, command, accent=False, bg=None, width=None, backdrop=None):
+        bg = BG if bg is None else bg
         self.W, self.H = px(width or BTN_W), px(34)
-        self.accent, self.bgc, self.backdrop = accent, bg, backdrop  # backdrop: image drawn behind
+        self.accent, self.bgc, self.backdrop = accent, bg, backdrop
         self._build_images(text)
         super().__init__(master, image=self.photos["n"], bd=0, highlightthickness=0,
                          bg=bg, cursor="hand2")
@@ -514,8 +516,13 @@ class Btn(tk.Label):
 
     def _build_images(self, text):
         under = self.backdrop if self.backdrop is not None else self.bgc
-        self.images = {s: button_image(self.W, self.H, text, self.accent, s, under)
-                       for s in ("n", "h", "p")}
+
+        def make():
+            return {s: button_image(self.W, self.H, text, self.accent, s, under) for s in ("n", "h", "p")}
+        if self.backdrop is None:
+            self.images = cached_asset(("btn", text, self.W, self.H, self.accent, under), make)
+        else:
+            self.images = make()
         self.photos = {s: ImageTk.PhotoImage(img) for s, img in self.images.items()}
 
     def set_text(self, text):
@@ -566,17 +573,19 @@ class Btn(tk.Label):
 class Switch(tk.Label):
     """Animated toggle: time-based bezier easing, retargets instantly if clicked mid-animation."""
     FRAMES = 40
-    DURATION = 190  # ms
-    EASE = staticmethod(bezier(0.2, 0.8, 0.2, 1))  # reacts instantly, then settles softly
+    DURATION = 190
+    EASE = staticmethod(bezier(0.2, 0.8, 0.2, 1))
 
     def __init__(self, master, label, value, command, w):
         n = self.FRAMES - 1
-        H, pw = px(32), px(48)
-        text = Image.new("RGBA", (w, H), (0, 0, 0, 0))
-        put_text(text, (pw + px(12), H // 2), label, font(px(T_BODY), "medium"), TEXT,
-                 "lm", GAMMA, tracking=0.05, embolden=0.2)  # drawn once, reused by every frame
-        self.frames = [ImageTk.PhotoImage(switch_image(i / n, w, label, text))
-                       for i in range(self.FRAMES)]
+
+        def make():
+            H, pw = px(32), px(48)
+            text = Image.new("RGBA", (w, H), (0, 0, 0, 0))
+            put_text(text, (pw + px(12), H // 2), label, font(px(T_BODY), "mediumplus"), TEXT,
+                     "lm", GAMMA, embolden=0.2)
+            return [ImageTk.PhotoImage(switch_image(i / n, w, label, text)) for i in range(self.FRAMES)]
+        self.frames = cached_asset(("switch", label, w), make)
         self.p = self.start = self.target = 1.0 if value else 0.0
         self.value, self.command, self._job, self._t0 = value, command, None, 0.0
         super().__init__(master, image=self.frames[n if value else 0], bd=0,
@@ -587,7 +596,7 @@ class Switch(tk.Label):
         self.value = not self.value
         self.start, self.target = self.p, 1.0 if self.value else 0.0
         self._t0 = time.perf_counter()
-        self.command(self.value)  # fire immediately; the animation just catches up
+        self.command(self.value)
         if self._job is None:
             self._step()
 
@@ -625,15 +634,16 @@ class Panel(tk.Frame):
 
 class FluentScroll(tk.Canvas):
     """Fluent / macOS-style scrollbar: a slim pill that grows on hover and fades out when idle."""
-    IDLE_MS = 500  # fade out after this long without use
+    IDLE_MS = 500
 
-    def __init__(self, master, area, bg=CARD):
-        self.GW, self.MG = px(12), px(4)  # gutter width, top/bottom inset
+    def __init__(self, master, area, bg=None):
+        bg = CARD if bg is None else bg
+        self.GW, self.MG = px(12), px(4)
         super().__init__(master, width=self.GW, bg=bg, bd=0, highlightthickness=0)
         self.area, self.bgc = area, bg
-        self.top = self.size = 0.0  # visible window as fractions of the content
+        self.top = self.size = 0.0
         self.hover = self._h0 = self._h1 = 0.0
-        self.vis = self._v0 = self._v1 = 0.0  # 0 = faded out, 1 = fully visible
+        self.vis = self._v0 = self._v1 = 0.0
         self._t0 = self._vt0 = self._vdur = 0.0
         self._anim = self._vanim = self._idle = None
         self._grab, self._hovered = None, False
@@ -651,12 +661,12 @@ class FluentScroll(tk.Canvas):
         moved = abs(top - self.top) > 1e-6 or abs(size - self.size) > 1e-6
         self.top, self.size = top, size
         if moved and size < 0.999:
-            self._poke()  # scrolling wakes the bar up
+            self._poke()
         self._draw()
 
     def _geometry(self):
         H = max(1, self.winfo_height() - 2 * self.MG)
-        th = min(H, max(px(64), int(H * self.size)))  # long thumb, never taller than the track
+        th = min(H, max(px(64), int(H * self.size)))
         travel = max(1, H - th)
         span = max(1e-6, 1 - self.size)
         return H, th, travel, span
@@ -668,25 +678,24 @@ class FluentScroll(tk.Canvas):
         H, th, travel, span = self._geometry()
         y = self.MG + round(min(1.0, self.top / span) * travel)
         e = _ease(self.hover)
-        q = round(e * 48)  # fine steps -> the width grows in sub-pixel increments (no stepping)
+        q = round(e * 48)
         v = round(self.vis * 16)
         key = (q, v, th)
         if key not in self._cache:
             if len(self._cache) > 500:
                 self._cache.clear()
             maxw, ss = px(6), 8
-            wf = px(4) + (px(6) - px(4)) * q / 48  # fractional width, drawn anti-aliased
+            wf = px(4) + (px(6) - px(4)) * q / 48
             big = Image.new("L", (maxw * ss, th * ss), 0)
             ImageDraw.Draw(big).rounded_rectangle(
                 ((maxw - wf) * ss, 0, maxw * ss - 1, th * ss - 1), radius=wf * ss / 2, fill=255)
-            color = lerp(self.bgc, lerp("#C2C2C2", "#9C9C9C", q / 48), v / 16)  # darker; fades into bg
+            color = lerp(self.bgc, lerp(SB_A, SB_B, q / 48), v / 16)
             img = Image.new("RGBA", (maxw, th), color)
             img.putalpha(big.resize((maxw, th), Image.Resampling.LANCZOS))
             self._cache[key] = ImageTk.PhotoImage(flatten(img, self.bgc))
         self.itemconfigure(self.item, image=self._cache[key], state="normal")
         self.coords(self.item, self.GW - px(2), y)
 
-    # ---- hover grow
     def _to(self, target):
         self._h0, self._h1, self._t0 = self.hover, target, time.perf_counter()
         if self._anim is None:
@@ -698,7 +707,6 @@ class FluentScroll(tk.Canvas):
         self._draw()
         self._anim = self.after(6, self._step) if t < 1 else None
 
-    # ---- idle fade
     def _vis_to(self, target, ms):
         self._v0, self._v1, self._vt0, self._vdur = self.vis, target, time.perf_counter(), ms / 1000
         if self._vanim is None:
@@ -721,7 +729,7 @@ class FluentScroll(tk.Canvas):
     def _fade_out(self):
         self._idle = None
         if self._grab is not None or self._hovered:
-            self._poke()  # still in use
+            self._poke()
         else:
             self._vis_to(0.0, 160)
 
@@ -734,15 +742,14 @@ class FluentScroll(tk.Canvas):
         self._hovered = False
         if self._grab is None:
             self._to(0.0)
-            self._poke()  # restart the 2 s countdown
+            self._poke()
 
-    # ---- dragging
     def _press(self, e):
         if self.size >= 0.999:
             return
         H, th, travel, span = self._geometry()
         y = self.MG + round(min(1.0, self.top / span) * travel)
-        self._grab = e.y - y if y <= e.y <= y + th else th // 2  # clicking the track jumps there
+        self._grab = e.y - y if y <= e.y <= y + th else th // 2
         self._to(1.0)
         self._poke()
         self._drag(e)
@@ -765,7 +772,8 @@ class FluentScroll(tk.Canvas):
 class ScrollArea(tk.Frame):
     areas = []
 
-    def __init__(self, master, bg=CARD):
+    def __init__(self, master, bg=None):
+        bg = CARD if bg is None else bg
         super().__init__(master, bg=bg)
         self.canvas = tk.Canvas(self, bg=bg, bd=0, highlightthickness=0)
         self.sb = FluentScroll(self, self, bg)
@@ -774,9 +782,9 @@ class ScrollArea(tk.Frame):
         self.body = tk.Frame(self.canvas, bg=bg)
         self.win = self.canvas.create_window(0, 0, window=self.body, anchor="nw")
         self.on_resize = None
-        self.on_scroll = None  # called after the view moved (toolbar blur follows it)
-        self.fixed_height = None  # content height when items sit on the canvas, not in .body
-        self.x_offset = 0  # shifts the canvas content right (centres items drawn on the canvas)
+        self.on_scroll = None
+        self.fixed_height = None
+        self.x_offset = 0
         self._scroll_height = 1
         self._scroll_target = 0
         self._scroll_position = 0
@@ -788,10 +796,8 @@ class ScrollArea(tk.Frame):
         ScrollArea.areas.append(self)
 
     def _canvas_cfg(self, e):
-        self.canvas.itemconfigure(self.win, width=e.width)  # cheap: do it right away
+        self.canvas.itemconfigure(self.win, width=e.width)
         if self._cfg_job is None:
-            # a drag fires many <Configure> events before Tk goes idle: do the heavier work
-            # (scroll region, scrollbar, grid reflow) once per burst instead of once per event
             self._cfg_job = self.after_idle(self._canvas_cfg_apply)
 
     def _canvas_cfg_apply(self):
@@ -832,7 +838,6 @@ class ScrollArea(tk.Frame):
         self._scroll_position += remaining * (1 - math.exp(-elapsed / 0.055))
         if abs(self._scroll_target - self._scroll_position) < 0.4:
             self._scroll_position = self._scroll_target
-        # only touch the canvas when the whole-pixel offset actually changed
         whole = round(self._scroll_position)
         if whole != getattr(self, "_scroll_shown", None):
             self._scroll_shown = whole
@@ -840,7 +845,7 @@ class ScrollArea(tk.Frame):
             self.sb.set(*self.canvas.yview())
             if self.on_scroll:
                 self.on_scroll()
-            self.canvas.update_idletasks()  # paint now so cards never show blank/clipped
+            self.canvas.update_idletasks()
         if self._scroll_position != self._scroll_target:
             self._scroll_job = self.after(6, self._advance_scroll)
 
@@ -921,7 +926,7 @@ class FolderDropZone(tk.Canvas):
         old_width, old_height = self._size
         self._size = (width, height)
         center_y = height // 2
-        if self._items is None:  # first draw: create every item once
+        if self._items is None:
             self._items = {
                 "title": self.create_image(0, 0, image=self._title_photo),
                 "sub": self.create_image(0, 0, image=self._sub_photo),
@@ -931,12 +936,12 @@ class FolderDropZone(tk.Canvas):
             for name in ("top", "bottom", "left", "right"):
                 self._items[name] = self.create_image(0, 0, anchor="nw")
         items = self._items
-        if width != old_width:  # horizontal edges depend on the width only
+        if width != old_width:
             span = width - 2 * corner
             for name, flip in (("top", False), ("bottom", True)):
                 self._edge_photos[name] = self._edge(span, False, flip)
                 self.itemconfigure(items[name], image=self._edge_photos[name])
-        if height != old_height:  # vertical edges depend on the height only
+        if height != old_height:
             span = height - 2 * corner
             for name, flip in (("left", False), ("right", True)):
                 self._edge_photos[name] = self._edge(span, True, flip)
@@ -958,7 +963,7 @@ class FolderDropZone(tk.Canvas):
 DASH_COLOR = "#C0C0C0"
 
 
-@lru_cache(maxsize=None)  # px() is fixed once the window exists, so this is built only once
+@lru_cache(maxsize=None)
 def _border_parts():
     """The size-independent parts of the dashed border, rendered once: the four antialiased
     corners (photos), the corner size, one straight dash as an "L" mask whose height is the
@@ -971,11 +976,11 @@ def _border_parts():
     pad, radius = px(2), px(10)
     corner = pad + radius
     scale, line, dash, gap = 4, px(1), px(8), px(6)
-    centre = pad + line / 2  # the line sits on whole pixels, so arcs and straight dashes look the same
+    centre = pad + line / 2
     radius = corner - centre
     arc = math.pi * radius / 2
-    corner_dash = arc * 0.85  # most of the arc, so the corner reads as a rounded corner
-    half = corner_dash / 2 / radius  # radians on either side of the arc's middle
+    corner_dash = arc * 0.85
+    half = corner_dash / 2 / radius
     steps = 24
     points = [((corner + radius * math.cos(math.radians(225) + half * (2 * i / steps - 1))) * scale,
                (corner + radius * math.sin(math.radians(225) + half * (2 * i / steps - 1))) * scale)
@@ -986,11 +991,10 @@ def _border_parts():
     top_left.putalpha(big.resize((corner, corner), Image.Resampling.LANCZOS))
     flips = (None, Image.Transpose.FLIP_LEFT_RIGHT, Image.Transpose.FLIP_TOP_BOTTOM, Image.Transpose.ROTATE_180)
     corners = [ImageTk.PhotoImage(top_left if f is None else top_left.transpose(f)) for f in flips]
-    # a straight dash: the line fills rows pad .. pad + line, exactly where the arcs touch the edge
     depth = pad + line + 1
     tile = Image.new("L", (dash * scale, depth * scale), 0)
     ImageDraw.Draw(tile).rectangle((0, pad * scale, dash * scale - 1, (pad + line) * scale - 1), fill=255)
-    lead = max(0, round(gap - (arc - corner_dash) / 2))  # so the gap across a corner matches the others
+    lead = max(0, round(gap - (arc - corner_dash) / 2))
     return corners, corner, tile.resize((dash, depth), Image.Resampling.BOX), lead
 
 
@@ -1091,7 +1095,7 @@ class IconCard:
         self._transition_job = None
         if reveal is None:
             self.refresh()
-        else:  # start blank, then fade in after `reveal` ms (staggered by the grid)
+        else:
             self._reveal_blank()
             canvas.after(reveal, lambda: canvas.type(self.item) and self.refresh(duration=fade))
         canvas.tag_bind(self.item, "<Enter>", lambda e: self._hover(True))
@@ -1099,7 +1103,7 @@ class IconCard:
         canvas.tag_bind(self.item, "<Button-1>", lambda e: on_click(self.path))
 
     def _key(self, state):
-        return (self.path, _mtime(self.path), state, self.name, ICON_ZOOM, S)
+        return (self.path, _mtime(self.path), state, self.name, ICON_ZOOM, S, THEME)
 
     def after(self, ms, func):
         return self.canvas.after(ms, func)
@@ -1135,9 +1139,8 @@ class IconCard:
         transition_image(self, self.images[s], duration)
 
 
-# ------------------------------------------------------------------ app
-_ease = bezier(0.16, 1, 0.3, 1)      # fast start, long soft landing (enter / slide)
-_ease_in = bezier(0.32, 0, 0.67, 0)  # gentle start, quick finish (exit)
+_ease = bezier(0.16, 1, 0.3, 1)
+_ease_in = bezier(0.32, 0, 0.67, 0)
 
 
 def text_rgba(text, fnt, color):
@@ -1152,7 +1155,7 @@ def warm_update_dialog():
     """Build the update popup's heavy images once, off the UI thread, so the first
     click on Get Update doesn't freeze the window (fonts, shadow blur, button art)."""
     try:
-        ImageGrab.grab(bbox=(0, 0, 1, 1), all_screens=True)  # loads the screen-grab backend
+        ImageGrab.grab(bbox=(0, 0, 1, 1), all_screens=True)
         d = object.__new__(UpdateDialog)
         d.m, d._bases, d.version, d.shown = px(44), {}, "0", 0.0
         d.mode = "ask"
@@ -1173,7 +1176,7 @@ class UpdateDialog:
     def __init__(self, app, version, asset, dest):
         self.app, self.root = app, app.root
         self.version, self.asset, self.dest = version, asset, dest
-        self.mode, self.progress, self.shown = "ask", 0.0, 0.0  # ask -> download -> install
+        self.mode, self.progress, self.shown = "ask", 0.0, 0.0
         self.ready = self.closing = self.cancelled = False
         self.result, self.card, self.btns = None, None, {}
         self._anim_job = self._tick_job = self._poll_job = None
@@ -1181,10 +1184,10 @@ class UpdateDialog:
         root.update_idletasks()
         w, h = root.winfo_width(), root.winfo_height()
         self.size = (w, h)
-        self.bg0 = self._capture(w, h)  # sharp snapshot of the window
-        self.bg1 = Image.blend(self.bg0, Image.new("RGB", (w, h), "#000000"), DIM)  # sharp, dimmed
-        self.glass = Image.new("RGB", (w, h), CARD)  # solid card fill (no blur)
-        self.m = px(44)  # room around the card for its shadow
+        self.bg0 = self._capture(w, h)
+        self.bg1 = Image.blend(self.bg0, Image.new("RGB", (w, h), "#000000"), DIM)
+        self.glass = Image.new("RGB", (w, h), CARD)
+        self.m = px(44)
         lw, lh = px(self.W) + 2 * self.m, px(self.H) + 2 * self.m
         self.pos = ((w - lw) // 2, (h - lh) // 2)
         self._bases = {}
@@ -1196,7 +1199,6 @@ class UpdateDialog:
         self.overlay.tkraise()
         self._animate(True, self._ready)
 
-    # ---- images
     def _capture(self, w, h):
         x, y = self.root.winfo_rootx(), self.root.winfo_rooty()
         try:
@@ -1205,7 +1207,7 @@ class UpdateDialog:
                 return img
         except Exception:
             pass
-        return Image.new("RGB", (w, h), BG)  # fallback: plain dim (no blur)
+        return Image.new("RGB", (w, h), BG)
 
     def _make_shadow(self, lw, lh):
         sh = Image.new("RGBA", (lw, lh), (0, 0, 0, 0))
@@ -1220,7 +1222,7 @@ class UpdateDialog:
             return self._bases["shape"]
         W, H, r, bd = px(self.W), px(self.H), px(10), px(1)
         x0, y0 = self.pos[0] + self.m, self.pos[1] + self.m
-        img = self.glass.crop((x0, y0, x0 + W, y0 + H)).convert("RGBA")  # solid fill
+        img = self.glass.crop((x0, y0, x0 + W, y0 + H)).convert("RGBA")
         outer = rrect(W, H, r, "#FFFFFF").getchannel("A")
         img.putalpha(outer)
         inner = Image.new("L", (W, H), 0)
@@ -1233,7 +1235,7 @@ class UpdateDialog:
 
     def _texts(self):
         """(text, font, color, y) for the current mode."""
-        tf, bf = font(px(18), "semibold"), font(px(T_BODY), "semibold")  # body lines: same size + weight
+        tf, bf = font(px(18), "semibold"), font(px(T_BODY), "semibold")
         if self.mode == "ask":
             return [("Update available", tf, TEXT, px(22)),
                     (f"Foldr v{self.version} is ready to install.", bf, TEXT, px(62)),
@@ -1264,7 +1266,7 @@ class UpdateDialog:
         if self.mode != "ask":
             pad = px(24)
             bw, bh, y = px(self.W) - 2 * pad, px(6), px(92)
-            img.alpha_composite(rrect(bw, bh, bh // 2, "#E4E4E4"), (pad, y))
+            img.alpha_composite(rrect(bw, bh, bh // 2, TRACK), (pad, y))
             fw = max(bh, int(bw * min(1.0, self.shown)))
             img.alpha_composite(rrect(fw, bh, bh // 2, BLUE), (pad, y))
         if text:
@@ -1301,7 +1303,7 @@ class UpdateDialog:
     def _show_overlay(self, img):
         photo = getattr(self, "_overlay_photo", None)
         if photo is not None and (photo.width(), photo.height()) == img.size:
-            photo.paste(img)  # in-place update: much cheaper than a new PhotoImage per frame
+            photo.paste(img)
             return
         photo = ImageTk.PhotoImage(img)
         self._overlay_photo = photo
@@ -1310,7 +1312,7 @@ class UpdateDialog:
     def _set_card(self, img, smooth):
         card = self.card
         if smooth and getattr(card, "_shown_image", None) is not None:
-            transition_image(card, img, 180)  # cross-fade between states
+            transition_image(card, img, 180)
             return
         job = getattr(card, "_transition_job", None)
         if job:
@@ -1325,10 +1327,9 @@ class UpdateDialog:
         if not self.closing and self.card is not None:
             self._set_card(self._card_frame(), smooth)
 
-    # ---- animation (time based, so it stays smooth even if frames are dropped)
     def _animate(self, forward, done):
         w, h = self.size
-        layer = self._layer(True)  # card + text + buttons, all scaled together
+        layer = self._layer(True)
         lw, lh = layer.size
         cx, cy = lw / 2, lh / 2
         pos = ((w - lw) // 2, (h - lh) // 2)
@@ -1339,10 +1340,8 @@ class UpdateDialog:
             t = min(1.0, (time.perf_counter() - t0) * 1000 / dur)
             p = _ease(t) if forward else 1 - _ease_in(t)
             frame = Image.blend(self.bg0, self.bg1, p)
-            s = 0.92 + 0.08 * p  # card grows slightly as it fades in
+            s = 0.92 + 0.08 * p
             if s < 0.9995:
-                # scale about the exact center with a sub-pixel affine + bicubic sampling:
-                # no integer rounding of size/offset per frame, so the text doesn't jitter
                 k = 1 / s
                 lay = layer.transform((lw, lh), Image.Transform.AFFINE,
                                       (k, 0, cx - cx * k, 0, k, cy - cy * k),
@@ -1353,8 +1352,8 @@ class UpdateDialog:
             mask = lay.getchannel("A").point(lambda v: int(v * fade))
             frame.paste(lay.convert("RGB"), pos, mask)
             self._show_overlay(frame)
-            self.overlay.update_idletasks()  # paint the overlay first ...
-            dim_titlebar(self.root, DIM * p)  # ... then dim the title bar, so both change together
+            self.overlay.update_idletasks()
+            dim_titlebar(self.root, DIM * p)
             if t < 1:
                 self._anim_job = self.root.after(8, step)
             else:
@@ -1397,20 +1396,19 @@ class UpdateDialog:
 
         step()
 
-    # ---- actions
-    def default(self):  # Enter key
+    def default(self):
         if self.mode == "ask":
             self.install()
 
     def install(self):
         if self.mode != "ask" or self.closing or not self.ready:
             return
-        if not self.asset:  # release has no file attached: open its page instead
+        if not self.asset:
             webbrowser.open(RELEASES_URL)
             self.close("Opened the releases page")
             return
         self.mode = "download"
-        for b, _ in self.btns.values():  # both buttons vanish while downloading
+        for b, _ in self.btns.values():
             b.destroy()
         self.btns = {}
         self._refresh(True)
@@ -1449,7 +1447,7 @@ class UpdateDialog:
                 pass
             self.result = ("cancel", None) if self.cancelled else ("err", str(error))
 
-    def _tick(self):  # eases the bar toward the real progress
+    def _tick(self):
         self._tick_job = None
         if self.closing or self.mode == "ask":
             return
@@ -1485,14 +1483,14 @@ class UpdateDialog:
             if self.dest.lower().endswith((".exe", ".msi")):
                 os.startfile(self.dest)
                 self.app.say("Installer started", GOOD)
-                self.root.after(1200, self.app._close)  # exit so the installer can replace files
+                self.root.after(1200, self.app._close)
                 return
             subprocess.Popen(["explorer", f"/select,{self.dest}"])
             self.close("Update saved to Desktop", GOOD)
         except Exception as error:
             self.close(f"Couldn't start the installer: {error}", BAD)
 
-    def close(self, msg=None, color=SUBTLE, instant=False):
+    def close(self, msg=None, color=None, instant=False):
         if self.closing:
             return
         self.closing = self.cancelled = True
@@ -1504,7 +1502,7 @@ class UpdateDialog:
             self.app.say(msg, color)
         instant = instant or not self.ready
         if self.card is not None:
-            self.card.destroy()  # also removes the real buttons
+            self.card.destroy()
             self.card = None
         self.btns = {}
 
@@ -1521,16 +1519,22 @@ class UpdateDialog:
             self._animate(False, finish)
 
 
-def dark_titlebar(root):
+def dark_titlebar(root, bg=None, text=None, dark=None, quick=False):
+    """Title bar colours (Windows 11) and light/dark caption buttons. Defaults to the current theme;
+    pass colours to draw an in-between state while the theme fades."""
+    bg = BG if bg is None else bg
+    text = TEXT if text is None else text
+    dark = DARK_UI if dark is None else dark
     try:
-        root.update_idletasks()
+        if not quick:
+            root.update_idletasks()
         user32 = ctypes.windll.user32
         user32.GetParent.argtypes = [wintypes.HWND]
         user32.GetParent.restype = wintypes.HWND
         hwnd = user32.GetParent(root.winfo_id())
         dwm = ctypes.windll.dwmapi.DwmSetWindowAttribute
-        bgr = lambda h: int(h[5:7] + h[3:5] + h[1:3], 16)  # "#RRGGBB" -> COLORREF 0x00BBGGRR
-        for attr, val in ((20, 0), (19, 0), (35, bgr(BG)), (36, bgr(TEXT))):
+        bgr = lambda h: int(h[5:7] + h[3:5] + h[1:3], 16)
+        for attr, val in ((20, int(dark)), (19, int(dark)), (35, bgr(bg)), (36, bgr(text))):
             dwm(hwnd, attr, ctypes.byref(ctypes.c_int(val)), 4)
     except Exception:
         pass
@@ -1552,11 +1556,11 @@ def drop_layered(root):
                                         ctypes.c_int, ctypes.c_int, wintypes.UINT]
         user32.RedrawWindow.argtypes = [wintypes.HWND, ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT]
         hwnd = user32.GetParent(root.winfo_id()) or root.winfo_id()
-        style = user32.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE
-        if style & 0x00080000:  # WS_EX_LAYERED
+        style = user32.GetWindowLongW(hwnd, -20)
+        if style & 0x00080000:
             user32.SetWindowLongW(hwnd, -20, style & ~0x00080000)
             user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
-            user32.RedrawWindow(hwnd, None, None, 0x0001 | 0x0004 | 0x0080 | 0x0400)  # invalidate, erase, all children, frame
+            user32.RedrawWindow(hwnd, None, None, 0x0001 | 0x0004 | 0x0080 | 0x0400)
     except Exception:
         pass
 
@@ -1574,21 +1578,20 @@ def dim_titlebar(root, amount):
         pass
 
 
-def fixed_row(parent, height, bg=BG):
-    f = tk.Frame(parent, bg=bg, height=height)
+def fixed_row(parent, height, bg=None):
+    f = tk.Frame(parent, bg=BG if bg is None else bg, height=height)
     f.pack_propagate(False)
     return f
 
 
-# ------------------------------------------------------------------ icon palettes
 PALETTE_ORDER = ["blue", "red", "orange", "yellow", "green", "teal", "purple", "pink", "gray", "grey", "graphite"]
 NAME_COLORS = {"blue": "#4DA3FF", "red": "#FF5F57", "orange": "#FF9F43", "yellow": "#FFD43B",
                "green": "#4CD964", "teal": "#2EC4B6", "purple": "#B07CFF", "pink": "#FF7EB6",
                "gray": "#9AA0A6", "grey": "#9AA0A6", "graphite": "#7A7F85"}
 SORTS = [("default", "Default order"), ("az", "Name A\u2013Z"), ("za", "Name Z\u2013A")]
-FLY_W, FLY_ROW, FLY_PAD = 184, 34, 5  # sort flyout geometry (px at 100%)
+FLY_W, FLY_ROW, FLY_PAD = 184, 34, 5
 ZOOMS = [("S", 0.8), ("M", 1.0), ("L", 1.2)]
-DISPLAY_NAMES = {"visual studio code": "VS Code"}  # shorter label under the icon
+DISPLAY_NAMES = {"visual studio code": "VS Code"}
 
 
 def _icon_files(folder):
@@ -1635,7 +1638,6 @@ def find_palettes():
     return res
 
 
-# ------------------------------------------------------------------ Fluent command bar
 def _ss_layer(w, h, ss=4):
     return Image.new("RGBA", (int(w) * ss, int(h) * ss), (0, 0, 0, 0)), ss
 
@@ -1691,7 +1693,7 @@ def draw_chevron(img, cx, cy, color, flip=0.0):
     pts = [(d / 2 - a, d / 2 - a / 2), (d / 2, d / 2 + a / 2), (d / 2 + a, d / 2 - a / 2)]
     ImageDraw.Draw(lay).line([(x * ss, y * ss) for x, y in pts], fill=color,
                              width=int(round(1.5 * S * ss)), joint="curve")
-    t = flip * flip * (3 - 2 * flip)  # smoothstep: soft start and landing
+    t = flip * flip * (3 - 2 * flip)
     if t > 0.001:
         lay = lay.rotate(180 * t, resample=Image.Resampling.BICUBIC)
     _paste_layer(img, lay, ss, cx, cy)
@@ -1724,44 +1726,40 @@ def commandbar_image(w, h, pals, active, A, bg=None):
     pad, gap = px(10), px(8)
     sh = px(30)
     y0 = (h - sh) // 2
-    # ---- icon size: segmented control (the highlight slides between segments)
     sw, inset = px(32), px(2)
     seg_w = sw * len(ZOOMS) + inset * 2
     seg_x = w - pad - seg_w
-    img.alpha_composite(rrect(seg_w, sh, px(6), (0, 0, 0, 10), (0, 0, 0, 22), px(1)), (seg_x, y0))
+    img.alpha_composite(rrect(seg_w, sh, px(6), ov(10), ov(22), px(1)), (seg_x, y0))
     for i, (zk, _) in enumerate(ZOOMS):
         x = seg_x + inset + i * sw
         key = ("zoom", zk)
-        near = g(("seg", i))  # 1 when this segment is the selected one
+        near = g(("seg", i))
         hv = g(("hov", key)) * (1 - near)
         if hv > 0.01:
-            img.alpha_composite(rrect(sw, sh - 2 * inset, px(4), (0, 0, 0, int(14 * hv))),
+            img.alpha_composite(rrect(sw, sh - 2 * inset, px(4), ov(14 * hv)),
                                 (x, y0 + inset))
         draw_grid_glyph(img, x + sw / 2, y0 + sh / 2 - px(1) * near, 4 - i, lerp(SUBTLE, TEXT, near))
         regions.append((x, y0, x + sw, y0 + sh, key))
-    hx = seg_x + inset + g("seg") * sw  # the pill glides to the clicked button
-    img.alpha_composite(rrect(sw, sh - 2 * inset, px(4), (255, 255, 255, 255), (0, 0, 0, 26), px(1)), (int(round(hx)), y0 + inset))
+    hx = seg_x + inset + g("seg") * sw
+    img.alpha_composite(rrect(sw, sh - 2 * inset, px(4), PILL, PILL_EDGE, px(1)), (int(round(hx)), y0 + inset))
     img.alpha_composite(rrect(px(12), max(2, px(2)), px(1), BLUE),
                         (int(round(hx)) + (sw - px(12)) // 2, y0 + sh - inset - px(4)))
-    # the highlight sits above the idle glyphs, so draw the glyphs again on top of it
     for i, (zk, _) in enumerate(ZOOMS):
         x = seg_x + inset + i * sw
         near = g(("seg", i))
         draw_grid_glyph(img, x + sw / 2, y0 + sh / 2 - px(1) * near, 4 - i, lerp(SUBTLE, TEXT, near))
-    # ---- sort: drop-down button
     f = font(px(T_BODY), "mediumplus")
     label = "Sort"
     bw = px(10) + px(18) + px(6) + int(f.getlength(label)) + px(10) + px(12) + px(8)
     bx = seg_x - gap - bw
     hv, mo = g(("hov", ("sort", None))), g("menu")
     if hv > 0.01 or mo > 0.01:
-        img.alpha_composite(rrect(bw, sh, px(6), (0, 0, 0, int(14 * hv + 8 * mo)),
-                                  (0, 0, 0, int(30 * mo)) if mo > 0.02 else None, px(1)), (bx, y0))
+        img.alpha_composite(rrect(bw, sh, px(6), ov(14 * hv + 8 * mo),
+                                  ov(30 * mo) if mo > 0.02 else None, px(1)), (bx, y0))
     draw_sort_glyph(img, bx + px(10) + px(9), y0 + sh / 2, TEXT)
     put_text(img, (bx + px(10) + px(18) + px(6), y0 + sh // 2), label, f, TEXT, "lm", embolden=0.2)
     draw_chevron(img, bx + bw - px(8) - px(6), y0 + sh / 2, SUBTLE, mo)
     regions.append((bx, y0, bx + bw, y0 + sh, ("sort", None)))
-    # ---- color swatches
     if len(pals) > 1:
         avail = bx - gap - pad
         cell = max(px(22), min(px(32), avail // len(pals)))
@@ -1771,13 +1769,13 @@ def commandbar_image(w, h, pals, active, A, bg=None):
             key = ("pal", name)
             sel, hv = g(("sel", name)), g(("hov", key))
             if hv * (1 - sel) > 0.01:
-                img.alpha_composite(rrect(cell, cell, px(6), (0, 0, 0, int(14 * hv * (1 - sel)))),
+                img.alpha_composite(rrect(cell, cell, px(6), ov(14 * hv * (1 - sel))),
                                     (x, int(cy - cell / 2)))
             cx = x + cell / 2
             draw_circle(img, cx, cy, px(8.5) + (px(7.5) - px(8.5)) * sel + px(0.6) * hv * (1 - sel), fill=color)
-            if sel > 0.02:  # the white ring grows in around the swatch
+            if sel > 0.02:
                 draw_circle(img, cx, cy, px(9.5) + (px(11) - px(9.5)) * sel,
-                            outline=(26, 26, 26, int(255 * sel)), width=max(1.5, 1.7 * S))
+                            outline=(*RING, int(255 * sel)), width=max(1.5, 1.7 * S))
             regions.append((x, int(cy - cell / 2), x + cell, int(cy + cell / 2), key))
             x += cell + px(1)
     return flatten(img, CARD), regions
@@ -1814,7 +1812,7 @@ class Flyout(tk.Toplevel):
         self.label.bind("<Button-1>", self._click)
         self._draw()
         self._t0 = self._last = time.perf_counter()
-        self._animate()  # (never takes focus: closing is handled by CommandBar's global click/Escape hooks)
+        self._animate()
 
     def _frost(self, backdrop):
         """Blurred, tinted copy of whatever is under the menu (plain fill if the grab failed)."""
@@ -1833,7 +1831,7 @@ class Flyout(tk.Toplevel):
             hwnd = ctypes.windll.user32.GetParent(self.winfo_id()) or self.winfo_id()
             u = ctypes.windll.user32
             ex = u.GetWindowLongW(hwnd, -20)
-            u.SetWindowLongW(hwnd, -20, ex | 0x08000000 | 0x00000080)  # WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+            u.SetWindowLongW(hwnd, -20, ex | 0x08000000 | 0x00000080)
         except Exception:
             pass
 
@@ -1842,8 +1840,8 @@ class Flyout(tk.Toplevel):
         try:
             hwnd = ctypes.windll.user32.GetParent(self.winfo_id()) or self.winfo_id()
             dwm = ctypes.windll.dwmapi.DwmSetWindowAttribute
-            dwm(hwnd, 33, ctypes.byref(ctypes.c_int(2)), 4)         # DWMWA_WINDOW_CORNER_PREFERENCE = round
-            dwm(hwnd, 34, ctypes.byref(ctypes.c_int(0xD9D9D9)), 4)  # DWMWA_BORDER_COLOR
+            dwm(hwnd, 33, ctypes.byref(ctypes.c_int(2)), 4)
+            dwm(hwnd, 34, ctypes.byref(ctypes.c_int(int(FLY_EDGE[5:7] + FLY_EDGE[3:5] + FLY_EDGE[1:3], 16))), 4)
         except Exception:
             pass
 
@@ -1872,13 +1870,13 @@ class Flyout(tk.Toplevel):
 
     def _draw(self):
         W, H, ih, pad = self.W, self.H, self.ih, self.pad
-        img = self._base.convert("RGBA")  # square; Windows rounds the window
-        ImageDraw.Draw(img).rectangle((0, 0, W - 1, H - 1), outline="#D9D9D9", width=px(1))
+        img = self._base.convert("RGBA")
+        ImageDraw.Draw(img).rectangle((0, 0, W - 1, H - 1), outline=FLY_EDGE, width=px(1))
         f = font(px(T_BODY), "mediumplus")
         for i, (key, text) in enumerate(self.items):
             y = pad + i * ih
             if self.hv[i] > 0.01:
-                img.alpha_composite(rrect(W - 2 * pad, ih - px(4), px(5), (0, 0, 0, int(12 * self.hv[i]))),
+                img.alpha_composite(rrect(W - 2 * pad, ih - px(4), px(5), ov(12 * self.hv[i])),
                                     (pad, y + px(2)))
             if key == self.active:
                 img.alpha_composite(rrect(max(2, px(3)), px(16), px(2), BLUE),
@@ -1915,7 +1913,7 @@ class Flyout(tk.Toplevel):
         if changed:
             self._draw()
         if not self.closing:
-            self.geometry(f"+{self.x}+{self.y - dy}")  # position only: the window never resizes
+            self.geometry(f"+{self.x}+{self.y - dy}")
         try:
             self.attributes("-alpha", max(0.0, min(1.0, alpha)))
         except tk.TclError:
@@ -1967,7 +1965,7 @@ class CommandBar(tk.Frame):
             self.flyout.close()
 
     def _global_click(self, e):
-        if self._skip_click:  # this very click is the one that opened the menu
+        if self._skip_click:
             self._skip_click = False
             return
         fl = self.flyout
@@ -1978,7 +1976,7 @@ class CommandBar(tk.Frame):
         fl = self.flyout
         if fl is None or e.widget is not self.winfo_toplevel():
             return
-        try:  # clicking the menu itself can briefly shift focus: that must not close it
+        try:
             mx, my = fl.winfo_pointerx(), fl.winfo_pointery()
             if (fl.winfo_rootx() <= mx < fl.winfo_rootx() + fl.W
                     and fl.winfo_rooty() <= my < fl.winfo_rooty() + fl.H + fl.slide):
@@ -1995,8 +1993,8 @@ class CommandBar(tk.Frame):
         for zk, _ in ZOOMS:
             T[("hov", ("zoom", zk))] = 1.0 if self.hover == ("zoom", zk) else 0.0
         T[("hov", ("sort", None))] = 1.0 if self.hover == ("sort", None) else 0.0
-        T["seg"] = float([k for k, _ in ZOOMS].index(a.zoom_key))  # slider position
-        for i, (zk, _) in enumerate(ZOOMS):  # glyph glow: only the clicked button lights up
+        T["seg"] = float([k for k, _ in ZOOMS].index(a.zoom_key))
+        for i, (zk, _) in enumerate(ZOOMS):
             T[("seg", i)] = 1.0 if zk == a.zoom_key else 0.0
         T["menu"] = 1.0 if self.flyout is not None else 0.0
         return T
@@ -2017,12 +2015,12 @@ class CommandBar(tk.Frame):
             self._draw()
             if self._settle_job is not None:
                 self.after_cancel(self._settle_job)
-            self._settle_job = self.after(150, self._settled)  # resizing stopped: one exact redraw
+            self._settle_job = self.after(150, self._settled)
 
     def _settled(self):
         self._settle_job = None
         if self.winfo_exists() and self._last_draw is not None:
-            self._last_draw = None  # forget the stitched picture and draw the real thing
+            self._last_draw = None
             self._draw()
 
     def refresh(self):
@@ -2091,10 +2089,10 @@ class CommandBar(tk.Frame):
         if not right:
             return None
         pad, gap = px(10), px(8)
-        bx = min(r[0] for r in right)  # left edge of the sort button
+        bx = min(r[0] for r in right)
         cut = bx - gap // 2
         n = len(pals)
-        if n > 1:  # swatch size follows the room left for them: only reuse them if it's the same
+        if n > 1:
             cells = [max(px(22), min(px(32), (bx + d - gap - pad) // n)) for d in (0, delta)]
             if cells[0] != cells[1] or pad + n * (cells[0] + 1) > cut + min(0, delta):
                 return None
@@ -2153,12 +2151,12 @@ class CommandBar(tk.Frame):
 
     def open_sort(self):
         if self.flyout is not None or time.perf_counter() - self._closed_at < 0.25:
-            return  # the click that just closed the flyout shouldn't reopen it
+            return
         x0, y0, x1, y1, _ = next(r for r in self.regions if r[4] == ("sort", None))
         rx, ry = self.label.winfo_rootx(), self.label.winfo_rooty()
         fw, fh = px(FLY_W), px(FLY_ROW) * len(SORTS) + 2 * px(FLY_PAD)
         sx, sy = rx + x1 - fw, ry + y1 + px(4)
-        try:  # grab what's under the menu *before* it exists, to frost it
+        try:
             under = ImageGrab.grab(bbox=(sx, sy, sx + fw, sy + fh), all_screens=True).convert("RGB")
         except Exception:
             under = None
@@ -2174,12 +2172,267 @@ class CommandBar(tk.Frame):
         self.refresh()
 
 
+THEMES = {
+    "light": dict(
+        DARK_UI=False, GAMMA_POW=1.0, GAMMA_BOLD_POW=0.9,
+        BG="#F3F3F3", CARD="#FFFFFF", STROKE="#E3E3E3", TEXT="#1A1A1A", SUBTLE="#8A8A8A",
+        ACCENT="#2F7DE1", GOOD="#2E9E4F", BAD="#D93B4F",
+        BTN={"n": ("#E4E4E4", "#D6D6D6", "#CBCBCB", "#1A1A1A"),
+             "h": ("#DDDDDD", "#D0D0D0", "#C4C4C4", "#1A1A1A"),
+             "p": ("#D6D6D6", "#C8C8C8", "#C0C0C0", "#444444")},
+        FOOT_TEXT="#6B6B6B", BAR="#EDEDED", TOOLBAR_BG="#F7F7F7", BAR_HOVER="#E2E2E2", BAR_LINE="#D6D6D6",
+        OV=(0, 0, 0), OVK=1.0, PILL=(255, 255, 255, 255), PILL_EDGE=(0, 0, 0, 26), RING=(26, 26, 26),
+        HILITE=(255, 255, 255, 80),
+        TILE_FILL={"n": "#F6F6F6", "h": "#F5F5F5", "s": "#EFEFEF"}, TILE_EDGE_N="#EBEBEB", TILE_EDGE_S="#E0E0E0",
+        ROW="#F7F7F7", ROW_H="#EFEFEF", ROW_EDGE="#E4E4E4",
+        DASH_COLOR="#C0C0C0", SW_OFF="#E6E6E6", SW_OFF_EDGE="#BDBDBD", SW_KNOB_OFF="#8E8E8E",
+        SB_A="#C2C2C2", SB_B="#9C9C9C", FLY_EDGE="#D9D9D9", TRACK="#E4E4E4"),
+    "dark": dict(
+        DARK_UI=True, GAMMA_POW=0.85, GAMMA_BOLD_POW=0.75,
+        BG="#202020", CARD="#2B2B2B", STROKE="#3A3A3A", TEXT="#F2F2F2", SUBTLE="#9B9B9B",
+        ACCENT="#4C9AFF", GOOD="#3DBE6C", BAD="#FF6B7B",
+        BTN={"n": ("#383838", "#4A4A4A", "#3A3A3A", "#F2F2F2"),
+             "h": ("#404040", "#525252", "#424242", "#F2F2F2"),
+             "p": ("#323232", "#3A3A3A", "#363636", "#BDBDBD")},
+        FOOT_TEXT="#A8A8A8", BAR="#1B1B1B", TOOLBAR_BG="#303030", BAR_HOVER="#2A2A2A", BAR_LINE="#363636",
+        OV=(255, 255, 255), OVK=1.2, PILL=(80, 80, 80, 255), PILL_EDGE=(255, 255, 255, 34), RING=(240, 240, 240),
+        HILITE=(255, 255, 255, 22),
+        TILE_FILL={"n": "#2E2E2E", "h": "#343434", "s": "#3A3A3A"}, TILE_EDGE_N="#333333", TILE_EDGE_S="#4A4A4A",
+        ROW="#303030", ROW_H="#373737", ROW_EDGE="#3C3C3C",
+        DASH_COLOR="#5A5A5A", SW_OFF="#3A3A3A", SW_OFF_EDGE="#6B6B6B", SW_KNOB_OFF="#A5A5A5",
+        SB_A="#5C5C5C", SB_B="#8A8A8A", FLY_EDGE="#454545", TRACK="#444444"),
+}
+THEME = "light"
+
+
+def apply_theme(name):
+    """Point every colour token at the chosen theme. All drawing code reads these module globals
+    when it runs, so afterwards the UI only has to be rebuilt (App._rebuild)."""
+    global GAMMA, GAMMA_BOLD, THEME
+    theme = THEMES[name]
+    globals().update(theme)
+    THEME = name
+    GAMMA = [int(255 * ((i / 255) ** theme["GAMMA_POW"]) + 0.5) for i in range(256)]
+    GAMMA_BOLD = [int(255 * ((i / 255) ** theme["GAMMA_BOLD_POW"]) + 0.5) for i in range(256)]
+    _border_parts.cache_clear()
+
+
+_ASSETS = {}
+
+
+def cached_asset(key, make):
+    """Memo for images that depend on the theme: each is drawn once per theme and scale, so
+    switching back and forth only ever pays for the first time."""
+    full = (THEME, S) + tuple(key)
+    if full not in _ASSETS:
+        _ASSETS[full] = make()
+    return _ASSETS[full]
+
+
+def ov(alpha):
+    """A hover/press overlay: black on light, white on dark (alpha in 0..255, scaled per theme)."""
+    return (*OV, max(0, min(255, int(alpha * OVK))))
+
+
+apply_theme("light")
+
+
+def _glyph(kind, size, color, opacity=1.0):
+    """A small antialiased sun or crescent moon as an RGBA layer."""
+    ss = 8
+    big = size * ss
+    mask = Image.new("L", (big, big), 0)
+    c = big / 2
+    if kind == "sun":
+        d = ImageDraw.Draw(mask)
+        r = 0.2 * big
+        d.ellipse((c - r, c - r, c + r, c + r), fill=255)
+        for k in range(8):
+            a = math.radians(k * 45)
+            r1, r2 = 0.33 * big, 0.47 * big
+            d.line((c + r1 * math.cos(a), c + r1 * math.sin(a), c + r2 * math.cos(a), c + r2 * math.sin(a)),
+                   fill=255, width=max(1, int(0.08 * big)))
+    else:
+        disc = Image.new("L", (big, big), 0)
+        bite = Image.new("L", (big, big), 0)
+        r, rb = 0.37 * big, 0.32 * big
+        ImageDraw.Draw(disc).ellipse((c - r, c - r, c + r, c + r), fill=255)
+        bx, by = c + 0.17 * big, c - 0.14 * big
+        ImageDraw.Draw(bite).ellipse((bx - rb, by - rb, bx + rb, by + rb), fill=255)
+        mask = ImageChops.subtract(disc, bite)
+    mask = mask.resize((size, size), Image.Resampling.BOX)
+    if opacity < 1:
+        mask = mask.point(lambda v: int(v * opacity))
+    layer = Image.new("RGBA", (size, size), color)
+    layer.putalpha(mask)
+    return layer
+
+
+class ThemeToggle(tk.Label):
+    """Status-bar switch: a plain pill with one knob; the knob shows a sun (light theme) or a moon
+    (dark theme). The knob glides across, then the app switches theme."""
+    FRAMES = 30
+    DURATION = 150
+    EASE = staticmethod(bezier(0.3, 0, 0.2, 1))
+
+    def __init__(self, master, dark, command):
+        self.H, self.pw, self.ph, self.side = px(34), px(40), px(20), px(14)
+        self.W = self.pw + 2 * self.side + 1
+        n = self.FRAMES - 1
+        self.frames = cached_asset(
+            ("toggle",), lambda: [ImageTk.PhotoImage(self._image(i / n)) for i in range(self.FRAMES)])
+        self.dark, self.command = dark, command
+        self.p = self.start = self.target = 1.0 if dark else 0.0
+        self._job, self._t0, self._done = None, 0.0, False
+        super().__init__(master, image=self.frames[n if dark else 0], bd=0, highlightthickness=0,
+                         bg=BAR, cursor="hand2")
+        self.bind("<Button-1>", self._toggle)
+
+    def _image(self, t):
+        img = Image.new("RGBA", (self.W, self.H), BAR)
+        ImageDraw.Draw(img).line([(0, self.H * 0.3), (0, self.H * 0.7)], fill=BAR_LINE, width=1)
+        x0, y0 = self.side, (self.H - self.ph) // 2
+        img.alpha_composite(rrect(self.pw, self.ph, self.ph // 2, lerp("#CFCFCF", "#484848", t)), (x0, y0))
+        mg = px(3)
+        kd = self.ph - 2 * mg
+        gs = int(kd * 0.7)
+        kx = x0 + mg + (self.pw - kd - 2 * mg) * t
+        img.alpha_composite(rrect(kd, kd, kd // 2, "#FFFFFF"), (round(kx), y0 + mg))
+        gx, gy = round(kx + kd / 2 - gs / 2), round(y0 + self.ph / 2 - gs / 2)
+        swap = min(1.0, max(0.0, (t - 0.2) / 0.6))
+        for kind, color, a in (("sun", "#5C5C5C", 1 - swap), ("moon", "#5C5C5C", swap)):
+            if a > 0.01:
+                img.alpha_composite(_glyph(kind, gs, color, a), (gx, gy))
+        return flatten(img, BAR)
+
+    def _toggle(self, e):
+        if self._job is not None or self._done:
+            return
+        self.dark = not self.dark
+        self.start, self.target = self.p, 1.0 if self.dark else 0.0
+        self._t0 = time.perf_counter()
+        self._step()
+
+    def _step(self):
+        t = min(1.0, (time.perf_counter() - self._t0) * 1000 / self.DURATION)
+        self.p = self.start + (self.target - self.start) * self.EASE(t)
+        self.configure(image=self.frames[round(self.p * (self.FRAMES - 1))])
+        if t < 1:
+            self._job = self.after(2, self._step)
+        else:
+            self._job, self._done = None, True
+            self.after(1, lambda: self.command("dark" if self.dark else "light"))
+
+
+def grab_window(root):
+    """The window's client area as a PIL image, taken from Windows' own copy of the window (so it
+    still works while another window is on top of it). None if that isn't possible."""
+    try:
+        user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+        vp = ctypes.c_void_p
+        user32.GetParent.argtypes, user32.GetParent.restype = [vp], vp
+        user32.GetDC.argtypes, user32.GetDC.restype = [vp], vp
+        user32.ReleaseDC.argtypes = [vp, vp]
+        user32.PrintWindow.argtypes = [vp, vp, wintypes.UINT]
+        user32.GetWindowRect.argtypes = [vp, ctypes.POINTER(wintypes.RECT)]
+        user32.GetClientRect.argtypes = [vp, ctypes.POINTER(wintypes.RECT)]
+        user32.ClientToScreen.argtypes = [vp, ctypes.POINTER(wintypes.POINT)]
+        gdi32.CreateCompatibleDC.argtypes, gdi32.CreateCompatibleDC.restype = [vp], vp
+        gdi32.CreateCompatibleBitmap.argtypes, gdi32.CreateCompatibleBitmap.restype = [vp, ctypes.c_int, ctypes.c_int], vp
+        gdi32.SelectObject.argtypes, gdi32.SelectObject.restype = [vp, vp], vp
+        gdi32.DeleteObject.argtypes = [vp]
+        gdi32.DeleteDC.argtypes = [vp]
+        gdi32.GetDIBits.argtypes = [vp, vp, wintypes.UINT, wintypes.UINT, ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT]
+
+        class BITMAPINFOHEADER(ctypes.Structure):
+            _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG),
+                        ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                        ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", wintypes.LONG),
+                        ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD),
+                        ("biClrImportant", wintypes.DWORD)]
+
+        root.update_idletasks()
+        hwnd = user32.GetParent(root.winfo_id()) or root.winfo_id()
+        win, client, origin = wintypes.RECT(), wintypes.RECT(), wintypes.POINT(0, 0)
+        user32.GetWindowRect(hwnd, ctypes.byref(win))
+        user32.GetClientRect(hwnd, ctypes.byref(client))
+        user32.ClientToScreen(hwnd, ctypes.byref(origin))
+        w, h = win.right - win.left, win.bottom - win.top
+        cw, ch = client.right, client.bottom
+        screen = user32.GetDC(None)
+        dc = gdi32.CreateCompatibleDC(screen)
+        bitmap = gdi32.CreateCompatibleBitmap(screen, w, h)
+        old = gdi32.SelectObject(dc, bitmap)
+        ok = user32.PrintWindow(hwnd, dc, 2)
+        header = BITMAPINFOHEADER(ctypes.sizeof(BITMAPINFOHEADER), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+        buf = ctypes.create_string_buffer(w * h * 4)
+        gdi32.GetDIBits(dc, bitmap, 0, h, buf, ctypes.byref(header), 0)
+        gdi32.SelectObject(dc, old)
+        gdi32.DeleteObject(bitmap)
+        gdi32.DeleteDC(dc)
+        user32.ReleaseDC(None, screen)
+        if not ok:
+            return None
+        full = Image.frombuffer("RGBA", (w, h), buf, "raw", "BGRA", 0, 1).convert("RGB")
+        ox, oy = origin.x - win.left, origin.y - win.top
+        shot = full.crop((ox, oy, ox + cw, oy + ch))
+        if shot.getextrema() == ((0, 0), (0, 0), (0, 0)):
+            return None
+        return shot
+    except Exception:
+        return None
+
+
+class ThemeCover:
+    """A borderless window that holds a snapshot of the old look over the app while the app is
+    rebuilt underneath, then dissolves into a snapshot of the new look."""
+    DURATION = 220
+    EASE = staticmethod(bezier(0.4, 0, 0.2, 1))
+
+    def __init__(self, root, before):
+        self.root, self.before = root, before
+        self.win = tk.Toplevel(root)
+        self.win.overrideredirect(True)
+        self.win.geometry(f"{before.width}x{before.height}+{root.winfo_rootx()}+{root.winfo_rooty()}")
+        self.photo = ImageTk.PhotoImage(before)
+        tk.Label(self.win, image=self.photo, bd=0, highlightthickness=0).pack()
+        self.win.update()
+
+    def fade_to(self, after, on_frame=None, on_done=None):
+        if after.size != self.before.size:
+            after = after.resize(self.before.size, Image.Resampling.BILINEAR)
+        self.after_img, self.t0 = after, time.perf_counter()
+        self.on_frame, self.on_done = on_frame, on_done
+        self._step()
+
+    def _step(self):
+        try:
+            t = min(1.0, (time.perf_counter() - self.t0) * 1000 / self.DURATION)
+            e = self.EASE(t)
+            self.photo.paste(Image.blend(self.before, self.after_img, e))
+            if self.on_frame:
+                self.on_frame(e)
+            if t < 1:
+                self.win.after(1, self._step)
+            else:
+                self.close()
+        except tk.TclError:
+            pass
+
+    def close(self):
+        try:
+            self.win.destroy()
+        except tk.TclError:
+            pass
+        done, self.on_done = getattr(self, "on_done", None), None
+        if done:
+            done()
+
+
 class App:
     def __init__(self):
         global S
         try:
-            # Per-monitor V2 keeps Tk and Pillow aligned when the window moves
-            # between displays with different scale factors.
             ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
         except Exception:
             try:
@@ -2194,8 +2447,11 @@ class App:
         except Exception:
             pass
         self.root = root = TkinterDnD.Tk()
-        root.attributes("-alpha", 0)  # stay invisible until fully drawn (no white flash)
+        root.attributes("-alpha", 0)
         S = root.winfo_fpixels("1i") / 96
+        self.theme = self._saved_theme()
+        apply_theme(self.theme)
+        self._status = ("Drag folders in, pick an icon, hit Apply", None)
         root.title("Foldr")
         root.configure(bg=BG)
         self._window_save_job = None
@@ -2213,7 +2469,7 @@ class App:
                         im = src.copy()
                         im.thumbnail((n, n), Image.Resampling.LANCZOS)
                         self.app_icons.append(ImageTk.PhotoImage(im))
-                root.iconphoto(True, *self.app_icons)  # Windows picks the sharpest size
+                root.iconphoto(True, *self.app_icons)
                 icon_set = True
             except Exception:
                 pass
@@ -2230,8 +2486,6 @@ class App:
         self._init_view()
 
         self._build()
-        # a tag only the toplevel has: binding on `root` itself would also run this for every
-        # child widget's <Configure> (dozens per resize step)
         root.bind_class("FoldrWindow", "<Configure>", self._schedule_window_save)
         root.bindtags(("FoldrWindow",) + root.bindtags())
         root.protocol("WM_DELETE_WINDOW", self._close)
@@ -2240,6 +2494,7 @@ class App:
         root.bind("<Return>", lambda e: self.modal and self.modal.default())
         self.load_icons()
         self.root.after(800, self._prewarm)
+        self._warm_theme()
         threading.Thread(target=warm_update_dialog, daemon=True).start()
         root.update_idletasks()
         dark_titlebar(root)
@@ -2301,15 +2556,98 @@ class App:
         self._save_window_size()
         self.root.destroy()
 
-    # ---- layout: two equal columns, same top/bottom edges
+    @staticmethod
+    def _saved_theme():
+        try:
+            with open(os.path.join(APP_DIR, "settings.json"), "r", encoding="utf-8") as fh:
+                return "dark" if json.load(fh).get("theme") == "dark" else "light"
+        except (OSError, ValueError, AttributeError):
+            return "light"
+
+    def set_theme(self, name):
+        if name == self.theme or name not in THEMES:
+            return
+        cover = None
+        old_look = (BG, TEXT, DARK_UI)
+        before = grab_window(self.root)
+        if before is not None:
+            try:
+                cover = ThemeCover(self.root, before)
+            except Exception:
+                cover = None
+        self.theme = name
+        apply_theme(name)
+        self._save_view()
+        try:
+            self._rebuild(final=cover is None)
+        finally:
+            if cover is not None:
+                self.root.update()
+                after = grab_window(self.root)
+                new_look = (BG, TEXT, DARK_UI)
+
+                def follow(e):
+                    dark_titlebar(self.root, lerp(old_look[0], new_look[0], e), lerp(old_look[1], new_look[1], e),
+                                  new_look[2] if e >= 0.5 else old_look[2], quick=True)
+                if after is None:
+                    cover.on_done = self._theme_done
+                    cover.close()
+                else:
+                    cover.fade_to(after, follow, self._theme_done)
+
+    def _theme_done(self):
+        dark_titlebar(self.root)
+        self._prewarm()
+
+    def _rebuild(self, final=True):
+        """Redraw the whole window in the current theme: build the new widgets first, then drop the
+        old ones, so only the finished window is ever painted. Folders, selection and options stay."""
+        root = self.root
+        if self.modal:
+            try:
+                self.modal.close(instant=True)
+            except Exception:
+                pass
+        try:
+            self.toolbar._close_flyout()
+        except Exception:
+            pass
+        for name in ("_fjob", "_view_job", "_warm_job", "_theme_warm_job"):
+            job = getattr(self, name, None)
+            if job:
+                root.after_cancel(job)
+                setattr(self, name, None)
+        keep = (self.update_ready, self._checking, self.update_assets)
+        was_shown = (bool(self.admin_btn.winfo_manager()), bool(self.log_btn.winfo_manager()))
+        old = [w for w in root.winfo_children() if not isinstance(w, tk.Toplevel)]
+        ScrollArea.areas.clear()
+        root.configure(bg=BG)
+        self.cards, self._cols = {}, 0
+        self._build()
+        self.update_ready, self._checking, self.update_assets = keep
+        if self.update_ready:
+            self.update_btn.set_text("Get Update")
+        for visible, btn in zip(was_shown, (self.admin_btn, self.log_btn)):
+            if visible:
+                btn.pack(side="right")
+        for widget in old:
+            widget.destroy()
+        root.update_idletasks()
+        self.load_icons(animate=False, rescan=False)
+        self.draw_folders()
+        self.say(*self._status)
+        if final:
+            self._theme_done()
+
     def _build(self):
-        # status bar (Notepad style): status left, update check + version right
         sb = fixed_row(self.root, px(34), bg=BAR)
         sb.pack(side="bottom", fill="x")
         tk.Frame(self.root, bg=BAR_LINE, height=1).pack(side="bottom", fill="x")
         Seg(sb, f"v{APP_VERSION}").pack(side="right", padx=(0, px(8)))
         self.update_btn = Seg(sb, "Check for Updates", self.check_updates)
         self.update_btn.pack(side="right")
+        self.theme_toggle = ThemeToggle(sb, self.theme == "dark", self.set_theme)
+        self.theme_toggle.pack(side="right")
         self.admin_btn = Seg(sb, "Run as admin", self.restart_admin)
         self.log_btn = Seg(sb, "View log", self.open_log)
         self.status = TextLabel(sb, "Drag folders in, pick an icon, hit Apply", FOOT_SIZE,
@@ -2324,14 +2662,12 @@ class App:
         main.rowconfigure(1, weight=1)
         gl, gr = (0, px(8)), (px(8), 0)
 
-        # headers
         lh = fixed_row(main, px(34))
         lh.grid(row=0, column=0, sticky="ew", padx=gl, pady=(0, px(10)))
         TextLabel(lh, "Pick a folder", 24, "semibold", bg=BG).pack(side="left")
         rh = fixed_row(main, px(34))
         rh.grid(row=0, column=1, sticky="ew", padx=gr, pady=(0, px(10)))
         TextLabel(rh, "Icons", 24, "semibold", bg=BG).pack(side="left")
-        # panels
         left = Panel(main)
         left.grid(row=1, column=0, sticky="nsew", padx=gl)
         right = Panel(main)
@@ -2343,7 +2679,6 @@ class App:
         Switch(sw, "Include hidden folders", self.hidden, self._set_hidden, px(240)).pack(
             anchor="w", pady=(px(2), 0))
         self.folder_area = ScrollArea(left.inner)
-        # the scrollbar gutter (12px) sits at the right: take it out of the right padding so the drop zone is centered
         self.folder_area.pack(fill="both", expand=True, padx=(px(PAD), max(0, px(PAD) - px(12))), pady=(px(PAD), 0))
         self.folder_area.on_resize = self._folders_resized
 
@@ -2351,13 +2686,12 @@ class App:
         self.icon_area.pack(fill="both", expand=True, padx=px(2))
         self.icon_area.sb.pack_configure(pady=(px(CommandBar.HEIGHT) + px(4), px(8)))
         self.icon_area.on_resize = self.reflow
-        self.toolbar = CommandBar(right, self)  # floats over the top of the panel + icon grid
+        self.toolbar = CommandBar(right, self)
         self.toolbar.place(x=0, y=0, relwidth=1, height=px(CommandBar.HEIGHT) + px(1))
         self.toolbar_line = tk.Frame(right.inner, bg=STROKE)
         self.toolbar_line.place(x=0, y=px(CommandBar.HEIGHT), relwidth=1, height=1)
         self.icon_area.on_scroll = self.toolbar.on_scroll
 
-        # button bars
         bar = fixed_row(main, px(34))
         bar.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(px(12), 0))
         Btn(bar, "Add folder", self.add_folder).pack(side="left")
@@ -2366,13 +2700,13 @@ class App:
         Btn(bar, "Refresh", self.refresh_explorer).pack(side="right", padx=(0, px(8)))
         Btn(bar, "Clear", self.clear_folders).pack(side="left", padx=(px(8), 0))
 
-    # ---- helpers
-    def say(self, msg, color=SUBTLE):
-        self.status.set(msg, FOOT_TEXT if color == SUBTLE else color)
+    def say(self, msg, color=None):
+        self._status = (msg, color)
+        shown = SUBTLE if color is None else color
+        self.status.set(msg, FOOT_TEXT if shown == SUBTLE else shown)
 
-    # ---- updates
     def check_updates(self):
-        if self.update_ready:  # a newer release was already found: show the popup again
+        if self.update_ready:
             self.show_update()
             return
         if self._checking:
@@ -2425,7 +2759,7 @@ class App:
                                  os.path.join(os.environ.get("OneDrive", home), "Desktop"))
                      if os.path.isdir(p)), home)
         dest = os.path.join(desk, asset["name"]) if asset else ""
-        self._dialog_pending = True  # a second click can't open two popups
+        self._dialog_pending = True
 
         def build():
             self._dialog_pending = False
@@ -2470,7 +2804,6 @@ class App:
                     return "break"
             w = w.master
 
-    # ---- folders
     def _add(self, path):
         path = os.path.normpath(path)
         if os.path.isdir(path) and path not in self.folders:
@@ -2537,16 +2870,16 @@ class App:
         for f in self.folders:
             FolderRow(body, f, w, self.remove_folder).pack(pady=(0, px(8)))
 
-    # ---- icons
-    def load_icons(self, animate=True):
+    def load_icons(self, animate=True, rescan=True):
         self.icon_area.clear()
         self.cards, self._cols = {}, 0
         found = {}
-        self._scan_palettes()
+        if rescan:
+            self._scan_palettes()
         base = self.palette_dir
         for n in _icon_files(base):
             found.setdefault(os.path.splitext(n)[0].lower(), (os.path.splitext(n)[0], os.path.join(base, n)))
-        if self.selected and self.selected not in [p for _, p in found.values()]:  # same icon, other color
+        if self.selected and self.selected not in [p for _, p in found.values()]:
             key = os.path.splitext(os.path.basename(self.selected))[0].lower()
             self.selected = found[key][1] if key in found else None
         body = self.icon_area.body
@@ -2555,8 +2888,8 @@ class App:
             TextLabel(body, "Add icon files to the assets folder", T_CAP, color=SUBTLE).pack()
             return
         norm = lambda x: re.sub(r"[^a-z0-9]", "", x.lower())
-        order = [norm(n) for n in ICON_ORDER]  # built-in order (always works)
-        for d in (ASSETS, APP_DIR, BUNDLE):  # optional order.txt overrides it
+        order = [norm(n) for n in ICON_ORDER]
+        for d in (ASSETS, APP_DIR, BUNDLE):
             for fn in ("order.txt", "order.txt.txt"):
                 try:
                     with open(os.path.join(d, fn), encoding="utf-8-sig") as fh:
@@ -2576,7 +2909,7 @@ class App:
             n = norm(t)
             if n in order:
                 return (order.index(n), nat(t))
-            part = [o for o in order if o in n]  # e.g. "folder_hard_drive" -> "harddrive"
+            part = [o for o in order if o in n]
             if part:
                 return (order.index(max(part, key=len)), nat(t))
             return (len(order), nat(t))
@@ -2612,21 +2945,20 @@ class App:
         cell = z(CARD_SIZE) + 2 * margin
         cellw = zw(CARD_W) + 2 * margin
         cols = max(1, width // cellw)
-        offset = max(0, (width - cols * cellw) // 2)  # the grid is centered
+        offset = max(0, (width - cols * cellw) // 2)
         changed = offset != area.x_offset
         area.x_offset = offset
         if cols != self._cols:
             self._cols = cols
-            top = px(CommandBar.HEIGHT) + px(1)  # icons scroll under the toolbar, but start below it
+            top = px(CommandBar.HEIGHT) + px(1)
             for i, card in enumerate(self.cards.values()):
                 card.place(margin + i % cols * cellw, top + 2 * margin + i // cols * cell)
             area.fixed_height = -(-len(self.cards) // cols) * cell + top + 3 * margin
             self.cards_version += 1
             changed = True
         if changed:
-            area._fit()  # the toolbar redraws itself (throttled) from its own <Configure>
+            area._fit()
 
-    # ---- icon view (palette / sort / size), remembered between runs
     def _init_view(self):
         global ICON_ZOOM
         try:
@@ -2656,20 +2988,63 @@ class App:
     def _save_view(self):
         try:
             with open(os.path.join(APP_DIR, "settings.json"), "w", encoding="utf-8") as fh:
-                json.dump({"palette": self.palette_name, "sort": self.sort_key, "zoom": self.zoom_key}, fh)
+                json.dump({"palette": self.palette_name, "sort": self.sort_key, "zoom": self.zoom_key,
+                           "theme": self.theme}, fh)
         except OSError:
             pass
 
     def _view_changed(self, animate="quick"):
-        self.toolbar.refresh()  # the segment slides right away
+        self.toolbar.refresh()
         if getattr(self, "_view_job", None):
-            self.root.after_cancel(self._view_job)  # rapid clicks: only rebuild for the last one
+            self.root.after_cancel(self._view_job)
         def go():
             self._view_job = None
             self._save_view()
             self.load_icons(animate=animate)
             self._prewarm()
         self._view_job = self.root.after(1, go)
+
+    def _warm_theme(self):
+        """While idle, draw the *other* theme's switches, buttons and icon tiles ahead of time, in
+        small slices, so even the first theme change is as quick as the later ones. Each slice
+        borrows the other theme's colours for its own duration only."""
+        current = self.theme
+        other = "dark" if current == "light" else "light"
+        cards = [(c.path, c.name) for c in self.cards.values()]
+
+        def widgets():
+            scratch = tk.Frame(self.root)
+            try:
+                ThemeToggle(scratch, other == "dark", lambda name: None)
+                for label, value in (("Include subfolders", True), ("Include hidden folders", False)):
+                    Switch(scratch, label, value, lambda v: None, px(240))
+                for text, accent in (("Add folder", False), ("Apply", True), ("Reset", False),
+                                     ("Refresh", False), ("Clear", False)):
+                    Btn(scratch, text, lambda: None, accent=accent)
+            finally:
+                scratch.destroy()
+
+        def tiles(part):
+            for path, name in part:
+                card_photo(card_image(make_thumb(path), "n", name, path),
+                           (path, _mtime(path), "n", name, ICON_ZOOM, S, THEME))
+
+        tasks = [widgets] + [(lambda part=cards[i:i + 14]: tiles(part)) for i in range(0, len(cards), 14)]
+
+        def slice_():
+            self._theme_warm_job = None
+            if self.theme != current or not tasks:
+                return
+            apply_theme(other)
+            try:
+                tasks.pop(0)()
+            except Exception:
+                tasks.clear()
+            finally:
+                apply_theme(current)
+            if tasks:
+                self._theme_warm_job = self.root.after(40, slice_)
+        self._theme_warm_job = self.root.after(1500, slice_)
 
     def _prewarm(self):
         """While idle, pre-render the other icon sizes so S/M/L switches are instant."""
@@ -2690,7 +3065,7 @@ class App:
                     ICON_ZOOM = v
                     t = make_thumb(p)
                     img = card_image(t, "n", names[p], p)
-                    card_photo(img, (p, _mtime(p), "n", names[p], v, S))
+                    card_photo(img, (p, _mtime(p), "n", names[p], v, S, THEME))
             finally:
                 ICON_ZOOM = keep
             del queue[:3]
@@ -2723,7 +3098,6 @@ class App:
             c.refresh()
         self.say(f"Selected: {os.path.splitext(os.path.basename(path))[0]}")
 
-    # ---- actions
     def _run(self, job, verb):
         """Run a folder job in a thread so the window never freezes."""
         if self.busy:
