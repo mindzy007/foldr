@@ -342,15 +342,32 @@ def switch_image(t, w, label, label_layer=None):
     return flatten(img, CARD)
 
 
+def crisp_rrect(w, h, r, fill, border, bw, ss=8):
+    """Rounded box with a thin border. The outer edge and the inner edge are each drawn at 8x
+    and averaged down (BOX, so no ringing), then the fill is laid over the border colour: the
+    border keeps the same thickness all the way round the corners."""
+    def mask(x0, y0, x1, y1, radius):
+        big = Image.new("L", (w * ss, h * ss), 0)
+        ImageDraw.Draw(big).rounded_rectangle(
+            (x0 * ss, y0 * ss, x1 * ss - 1, y1 * ss - 1), max(0, radius * ss), fill=255)
+        return big.resize((w, h), Image.Resampling.BOX)
+    img = Image.new("RGBA", (w, h), border)
+    img.putalpha(mask(0, 0, w, h, r))
+    body = Image.new("RGBA", (w, h), fill)
+    body.putalpha(mask(bw, bw, w - bw, h - bw, r - bw))
+    img.alpha_composite(body)
+    return img
+
+
 def row_image(w, path, hover):
     H = px(54)
-    img = rrect(w, H, px(8), "#EFEFEF" if hover else "#F7F7F7", "#E4E4E4", px(1))
+    img = crisp_rrect(w, H, px(8), "#EFEFEF" if hover else "#F7F7F7", "#E4E4E4", px(1))
     tx = px(14)
     maxw = w - tx - px(46)
     name = os.path.basename(path.rstrip("\\/")) or path
-    f1, f2 = font(px(T_BODY)), font(px(T_CAP))
-    put_text(img, (tx, H // 2 - px(2)), fit(name, f1, maxw), f1, TEXT, "ls")
-    put_text(img, (tx, H // 2 + px(15)), fit_left(path, f2, maxw), f2, SUBTLE, "ls")
+    f1, f2 = font(px(T_BODY), "mediumplus"), font(px(T_CAP), "medium")
+    put_text(img, (tx, H // 2 - px(2)), fit(name, f1, maxw), f1, TEXT, "ls", embolden=0.2)
+    put_text(img, (tx, H // 2 + px(15)), fit_left(path, f2, maxw), f2, SUBTLE, "ls", embolden=0.15)
     put_text(img, (w - px(22), H // 2), "×", font(px(22)), TEXT if hover else SUBTLE, "mm")
     return flatten(img, CARD)
 
