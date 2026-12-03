@@ -1,25 +1,25 @@
 @echo off
 cd /d "%~dp0"
 set BUILD_ICON=%TEMP%\Foldr-build.ico
-for /f "delims=" %%v in ('python -c "from version import APP_VERSION; print(APP_VERSION)"') do set VERSION=%%v
+for /f "delims=" %%v in ('python -c "from foldr.version import APP_VERSION; print(APP_VERSION)"') do set VERSION=%%v
 if "%VERSION%"=="" goto fail
 set SETUP_NAME=Foldr-Setup-%VERSION%
 echo Building version %VERSION%
-set ICON_SOURCE=%~dp0icon.png
+set ICON_SOURCE=%~dp0foldr\icon.png
 echo Installing build tools...
 python -m pip install -r requirements.txt pyinstaller -q
 if errorlevel 1 goto fail
 
 echo Generating icon from %ICON_SOURCE%...
-python make_icon.py "%ICON_SOURCE%" "%BUILD_ICON%"
+python tools\make_icon.py "%ICON_SOURCE%" "%BUILD_ICON%"
 if errorlevel 1 goto fail
 
 echo Building Foldr.exe (assets are baked in)...
-python -m PyInstaller --clean --noconfirm --onefile --windowed --name Foldr --icon "%BUILD_ICON%" --add-data "icon.png;." --add-data "%BUILD_ICON%;." --add-data "assets;assets" --collect-all tkinterdnd2 foldr.py
+python -m PyInstaller --clean --noconfirm --onefile --windowed --name Foldr --icon "%BUILD_ICON%" --paths . --add-data "foldr\icon.png;." --add-data "%BUILD_ICON%;." --add-data "foldr\assets;assets" --add-data "foldr\fonts;fonts" --collect-all tkinterdnd2 foldr\__main__.py
 if errorlevel 1 goto fail
 
 echo Building %SETUP_NAME%.exe (Foldr.exe is bundled inside)...
-python -m PyInstaller --clean --noconfirm --onefile --windowed --name "%SETUP_NAME%" --icon "%BUILD_ICON%" --add-data "dist\Foldr.exe;." --add-data "%BUILD_ICON%;." --add-data "icon.png;." installer.py
+python -m PyInstaller --clean --noconfirm --onefile --windowed --name "%SETUP_NAME%" --icon "%BUILD_ICON%" --add-data "dist\Foldr.exe;." --add-data "%BUILD_ICON%;." --add-data "foldr\icon.png;." installer\installer.py
 if errorlevel 1 goto fail
 
 ie4uinit.exe -ClearIconCache >nul 2>&1

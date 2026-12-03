@@ -16,10 +16,10 @@ from functools import lru_cache
 from tkinter import filedialog
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageGrab, ImageTk
-from version import APP_VERSION
+from foldr.version import APP_VERSION
 from tkinterdnd2 import DND_FILES, TkinterDnD
 
-import core
+from foldr import core
 
 # ------------------------------------------------------------------ paths
 if getattr(sys, "frozen", False):

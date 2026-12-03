@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="icon.png" alt="Foldr" width="96" height="96">
+<img src="foldr/icon.png" alt="Foldr" width="96" height="96">
 
 # Foldr
 
@@ -68,7 +68,7 @@ Requires Python 3.
 ```bat
 build.bat
 ```
-This creates `dist\Foldr-Setup-<version>.exe`. The version comes from `version.py`.
+This creates `dist\Foldr-Setup-<version>.exe`. The version comes from `foldr/version.py`.
 
 <br>
 
