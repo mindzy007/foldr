@@ -1519,6 +1519,31 @@ def dark_titlebar(root):
         pass
 
 
+def drop_layered(root):
+    """root.attributes("-alpha", ...) leaves the window marked WS_EX_LAYERED. At full opacity the
+    flag does nothing, but a layered window is repainted through a slower path while it is being
+    resized, so take it off again."""
+    try:
+        user32 = ctypes.windll.user32
+        user32.GetParent.argtypes = [wintypes.HWND]
+        user32.GetParent.restype = wintypes.HWND
+        user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+        user32.GetWindowLongW.restype = ctypes.c_long
+        user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
+        user32.SetWindowLongW.restype = ctypes.c_long
+        user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                        ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        user32.RedrawWindow.argtypes = [wintypes.HWND, ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT]
+        hwnd = user32.GetParent(root.winfo_id()) or root.winfo_id()
+        style = user32.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE
+        if style & 0x00080000:  # WS_EX_LAYERED
+            user32.SetWindowLongW(hwnd, -20, style & ~0x00080000)
+            user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
+            user32.RedrawWindow(hwnd, None, None, 0x0001 | 0x0004 | 0x0080 | 0x0400)  # invalidate, erase, all children, frame
+    except Exception:
+        pass
+
+
 def dim_titlebar(root, amount):
     """Darken the native title bar by `amount` (0..1 toward black), so it matches the popup's dimmed overlay."""
     try:
@@ -1908,6 +1933,7 @@ class CommandBar(tk.Frame):
         self.flyout, self._closed_at, self._bw, self._skip_click = None, 0.0, 0, False
         self.A, self._tick_job, self._last = {}, None, 0.0
         self._bg, self._bg_key = None, None
+        self._last_draw, self._settle_job = None, None
         self._cfg_job, self._cfg_last = None, 0.0
         self.label = tk.Label(self, bd=0, highlightthickness=0, bg=CARD)
         self.label.pack(fill="both", expand=True)
@@ -1972,6 +1998,15 @@ class CommandBar(tk.Frame):
         if self.winfo_exists():
             self.A = self._targets()
             self._draw()
+            if self._settle_job is not None:
+                self.after_cancel(self._settle_job)
+            self._settle_job = self.after(150, self._settled)  # resizing stopped: one exact redraw
+
+    def _settled(self):
+        self._settle_job = None
+        if self.winfo_exists() and self._last_draw is not None:
+            self._last_draw = None  # forget the stitched picture and draw the real thing
+            self._draw()
 
     def refresh(self):
         """State changed (hover, palette, size, menu): ease toward it."""
@@ -2023,14 +2058,51 @@ class CommandBar(tk.Frame):
         out.paste(inner, (bw, bw), self._inner)
         return out
 
+    def _resized_inner(self, wi, h, pals):
+        """Dragging the window only moves the right-hand controls: the swatches on the left and
+        the sort/size controls on the right are unchanged pictures. So when nothing but the width
+        changed, cut the last picture in two and slide the right half, instead of drawing it all
+        again. Returns (image, regions) or None when a full draw is needed."""
+        last = self._last_draw
+        if last is None:
+            return None
+        old, old_wi, state, old_regions = last
+        if state != (dict(self.A), pals) or old.height != h or old_wi == wi:
+            return None
+        delta = wi - old_wi
+        right = [r for r in old_regions if r[4][0] in ("zoom", "sort")]
+        if not right:
+            return None
+        pad, gap = px(10), px(8)
+        bx = min(r[0] for r in right)  # left edge of the sort button
+        cut = bx - gap // 2
+        n = len(pals)
+        if n > 1:  # swatch size follows the room left for them: only reuse them if it's the same
+            cells = [max(px(22), min(px(32), (bx + d - gap - pad) // n)) for d in (0, delta)]
+            if cells[0] != cells[1] or pad + n * (cells[0] + 1) > cut + min(0, delta):
+                return None
+        elif bx + delta < gap:
+            return None
+        new = self._backdrop(wi, h).copy()
+        new.paste(old.crop((0, 0, cut, h)), (0, 0))
+        new.paste(old.crop((cut, 0, old_wi, h)), (cut + delta, 0))
+        regions = [(x0 + delta, y0, x1 + delta, y1, key) if key[0] in ("zoom", "sort")
+                   else (x0, y0, x1, y1, key) for x0, y0, x1, y1, key in old_regions]
+        return new, regions
+
     def _draw(self):
         if self._bw < 50:
             return
         a = self.app
         bw, h = px(1), px(self.HEIGHT)
         wi = self._bw - 2 * bw
-        inner, regions = commandbar_image(wi, h, a.palettes_view(), a.palette_name, self.A,
-                                          self._backdrop(wi, h))
+        pals = a.palettes_view()
+        fast = self._resized_inner(wi, h, pals)
+        if fast is not None:
+            inner, regions = fast
+        else:
+            inner, regions = commandbar_image(wi, h, pals, a.palette_name, self.A, self._backdrop(wi, h))
+        self._last_draw = (inner, wi, (dict(self.A), pals), regions)
         self.regions = [(x0 + bw, y0 + bw, x1 + bw, y1 + bw, key) for x0, y0, x1, y1, key in regions]
         self.photo = ImageTk.PhotoImage(self._frame(inner, wi, h))
         self.label.configure(image=self.photo)
@@ -2160,7 +2232,12 @@ class App:
         except Exception as error:
             self.say(f"Drag-and-drop unavailable: {error}", BAD)
         root.update()
-        root.after(60, lambda: root.attributes("-alpha", 1))
+        root.after(60, self._reveal)
+
+    def _reveal(self):
+        self.root.attributes("-alpha", 1)
+        self.root.update_idletasks()
+        drop_layered(self.root)
 
     def _load_window_geometry(self):
         width, height = 1000, 640
@@ -2697,5 +2774,46 @@ class App:
         self._run(lambda p: core.reset_icons(folders, rec, hid, p), "reset")
 
 
+def _enable_profile():
+    """FOLDR_PROFILE=1: time the handlers that run while the window is resized and write the
+    totals to %LOCALAPPDATA%\\foldr\\resize_profile.txt every 3 seconds."""
+    stats = {}
+
+    def timed(owner, name):
+        original = getattr(owner, name)
+
+        def wrapper(*args, **kwargs):
+            start = time.perf_counter()
+            try:
+                return original(*args, **kwargs)
+            finally:
+                entry = stats.setdefault(f"{owner.__name__}.{name}", [0, 0.0, 0.0])
+                took = (time.perf_counter() - start) * 1000
+                entry[0] += 1
+                entry[1] += took
+                entry[2] = max(entry[2], took)
+        setattr(owner, name, wrapper)
+
+    for owner, name in ((CommandBar, "_draw"), (CommandBar, "_resized_inner"), (ScrollArea, "_canvas_cfg_apply"),
+                        (ScrollArea, "_fit"), (FolderDropZone, "_draw"), (FluentScroll, "_draw"),
+                        (App, "reflow"), (App, "_schedule_window_save")):
+        timed(owner, name)
+
+    def dump(app):
+        if stats:
+            folder = os.path.join(os.environ.get("LOCALAPPDATA", APP_DIR), "foldr")
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, "resize_profile.txt"), "w", encoding="utf-8") as fh:
+                fh.write("handler                          calls   total ms   max ms\n")
+                for key, (calls, total, worst) in sorted(stats.items(), key=lambda kv: -kv[1][1]):
+                    fh.write(f"{key:32} {calls:6} {total:10.1f} {worst:8.1f}\n")
+        app.root.after(3000, lambda: dump(app))
+    return dump
+
+
 if __name__ == "__main__":
-    App().root.mainloop()
+    dump = _enable_profile() if os.environ.get("FOLDR_PROFILE") == "1" else None
+    app = App()
+    if dump:
+        app.root.after(3000, lambda: dump(app))
+    app.root.mainloop()
