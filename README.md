@@ -50,9 +50,9 @@ Foldr is free and open source. If it saves you time, an optional donation on [Ko
 
 ## Installation
 
-### Download (recommended)
-1. Download `Foldr.exe` from the [latest release](https://github.com/mindzy007/foldr/releases/latest).
-2. Double-click it. No installation needed.
+### Installer (recommended)
+1. Download `Foldr-Setup-<version>.exe` from the [latest release](https://github.com/mindzy007/foldr/releases/latest).
+2. Run it and follow the prompts.
 
 ### Run from source
 ```bat
@@ -68,7 +68,7 @@ Requires Python 3.
 ```bat
 build.bat
 ```
-This creates `dist\Foldr.exe`. The version comes from `foldr/version.py`.
+This creates `dist\Foldr-Setup-<version>.exe`. The version comes from `foldr/version.py`.
 
 <br>
 
