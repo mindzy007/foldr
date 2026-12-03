@@ -765,15 +765,25 @@ class ScrollArea(tk.Frame):
         self._scroll_position = 0
         self._scroll_last_time = 0
         self._scroll_job = None
+        self._cfg_job = None
         self.canvas.bind("<Configure>", self._canvas_cfg)
         self.body.bind("<Configure>", lambda e: self._fit())
         ScrollArea.areas.append(self)
 
     def _canvas_cfg(self, e):
-        self.canvas.itemconfigure(self.win, width=e.width)
+        self.canvas.itemconfigure(self.win, width=e.width)  # cheap: do it right away
+        if self._cfg_job is None:
+            # a drag fires many <Configure> events before Tk goes idle: do the heavier work
+            # (scroll region, scrollbar, grid reflow) once per burst instead of once per event
+            self._cfg_job = self.after_idle(self._canvas_cfg_apply)
+
+    def _canvas_cfg_apply(self):
+        self._cfg_job = None
+        if not self.winfo_exists():
+            return
         self._fit()
         if self.on_resize:
-            self.on_resize(e.width)
+            self.on_resize(self.canvas.winfo_width())
 
     def _fit(self):
         h = max(self.fixed_height or self.body.winfo_reqheight(), self.canvas.winfo_height())
@@ -857,7 +867,7 @@ class FolderDropZone(tk.Canvas):
         self._last = 0.0
         self._items = None
         self._edge_photos = {}
-        self._corner_photos, self._corner, self._dash_tile = _border_parts()
+        self._corner_photos, self._corner, self._dash_tile, self._lead = _border_parts()
         self._title_photo = ImageTk.PhotoImage(text_image("Drag folders here", T_BODY + 3, "semibold", TEXT, CARD))
         self._sub_photo = ImageTk.PhotoImage(text_image("or click Add folder", T_CAP + 2, "regular", SUBTLE, CARD))
         self.bind("<Configure>", self._schedule)
@@ -872,13 +882,13 @@ class FolderDropZone(tk.Canvas):
     def _edge(self, length, vertical, flip):
         """Photo for one straight edge: a strip of dashes `length` long, turned/mirrored as needed."""
         strip = Image.new("L", (length, self._dash_tile.height), 0)
-        for x in range(0, length, self._dash_tile.width + px(6)):
+        for x in _dash_starts(length, self._dash_tile.width, px(6), self._lead):
             strip.paste(self._dash_tile, (x, 0))
         if vertical:
             strip = strip.transpose(Image.Transpose.TRANSPOSE)
         if flip:
             strip = strip.transpose(Image.Transpose.FLIP_LEFT_RIGHT if vertical else Image.Transpose.FLIP_TOP_BOTTOM)
-        edge = Image.new("RGBA", strip.size, "#B8B8B8")
+        edge = Image.new("RGBA", strip.size, DASH_COLOR)
         edge.putalpha(strip)
         return ImageTk.PhotoImage(edge)
 
@@ -928,23 +938,57 @@ class FolderDropZone(tk.Canvas):
         self.coords(items["sub"], width // 2, round(center_y + total / 2 - sh / 2))
 
 
+DASH_COLOR = "#C0C0C0"
+
+
+@lru_cache(maxsize=None)  # px() is fixed once the window exists, so this is built only once
 def _border_parts():
     """The size-independent parts of the dashed border, rendered once: the four antialiased
-    corners (photos, cropped from a tiny dashed rounded box), the corner size, and one straight
-    dash as an "L" mask whose height is the thickness of a straight edge strip."""
+    corners (photos), the corner size, one straight dash as an "L" mask whose height is the
+    thickness of a straight edge strip, and the gap left between a corner's dash and the first
+    dash of the straight edge next to it.
+
+    Every corner is the same single dash, centred on its arc and mirrored for the other three,
+    and the dashes on each straight edge are spread so the pattern reads the same from both
+    ends. That makes the whole border symmetrical at any size."""
     pad, radius = px(2), px(10)
     corner = pad + radius
-    box = _dashed_rounded_border(2 * corner, 2 * corner, pad, pad, 2 * corner - pad, 2 * corner - pad, radius)
-    corners = [ImageTk.PhotoImage(box.crop(rect)) for rect in (
-        (0, 0, corner, corner), (corner, 0, 2 * corner, corner),
-        (0, corner, corner, 2 * corner), (corner, corner, 2 * corner, 2 * corner))]
-    # a straight dash, antialiased like the corners: the line is centred on y == pad
-    scale, line, dash = 4, px(1), px(8)
+    scale, line, dash, gap = 4, px(1), px(8), px(6)
+    centre = pad + line / 2  # the line sits on whole pixels, so arcs and straight dashes look the same
+    radius = corner - centre
+    arc = math.pi * radius / 2
+    corner_dash = arc * 0.85  # most of the arc, so the corner reads as a rounded corner
+    half = corner_dash / 2 / radius  # radians on either side of the arc's middle
+    steps = 24
+    points = [((corner + radius * math.cos(math.radians(225) + half * (2 * i / steps - 1))) * scale,
+               (corner + radius * math.sin(math.radians(225) + half * (2 * i / steps - 1))) * scale)
+              for i in range(steps + 1)]
+    big = Image.new("L", (corner * scale, corner * scale), 0)
+    ImageDraw.Draw(big).line(points, fill=255, width=line * scale, joint="curve")
+    top_left = Image.new("RGBA", (corner, corner), DASH_COLOR)
+    top_left.putalpha(big.resize((corner, corner), Image.Resampling.LANCZOS))
+    flips = (None, Image.Transpose.FLIP_LEFT_RIGHT, Image.Transpose.FLIP_TOP_BOTTOM, Image.Transpose.ROTATE_180)
+    corners = [ImageTk.PhotoImage(top_left if f is None else top_left.transpose(f)) for f in flips]
+    # a straight dash: the line fills rows pad .. pad + line, exactly where the arcs touch the edge
     depth = pad + line + 1
     tile = Image.new("L", (dash * scale, depth * scale), 0)
-    ImageDraw.Draw(tile).rectangle(
-        (0, round((pad - line / 2) * scale), dash * scale - 1, round((pad + line / 2) * scale) - 1), fill=255)
-    return corners, corner, tile.resize((dash, depth), Image.Resampling.BOX)
+    ImageDraw.Draw(tile).rectangle((0, pad * scale, dash * scale - 1, (pad + line) * scale - 1), fill=255)
+    lead = max(0, round(gap - (arc - corner_dash) / 2))  # so the gap across a corner matches the others
+    return corners, corner, tile.resize((dash, depth), Image.Resampling.BOX), lead
+
+
+def _dash_starts(length, dash, gap, lead):
+    """Left edge of every dash along a straight edge `length` long. The gap between dashes is
+    stretched a little so the pattern fits exactly and is a mirror image of itself."""
+    usable = length - 2 * lead
+    n = max(1, round((usable + gap) / (dash + gap)))
+    while n > 1 and (usable - dash) / (n - 1) < dash + 1:
+        n -= 1
+    if n == 1 or usable < dash:
+        return [round((length - dash) / 2)]
+    step = (usable - dash) / (n - 1)
+    first = [math.floor(lead + i * step + 0.5) for i in range((n + 1) // 2)]
+    return first + [length - dash - x for x in reversed(first[:n // 2])]
 
 
 def _dashed_rounded_border(width, height, x0, y0, x1, y1, radius):
@@ -2486,9 +2530,7 @@ class App:
             self.cards_version += 1
             changed = True
         if changed:
-            area._fit()
-            if hasattr(self, "toolbar"):
-                self.toolbar._draw()
+            area._fit()  # the toolbar redraws itself (throttled) from its own <Configure>
 
     # ---- icon view (palette / sort / size), remembered between runs
     def _init_view(self):
