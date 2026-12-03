@@ -2300,33 +2300,12 @@ class App:
         self.root.after(40, build)
 
     def refresh_explorer(self):
-        """Reload icons and refresh Explorer windows."""
+        """Make Explorer re-read the folder icons (icon cache rebuild + change notices + F5)."""
+        folders = list(self.folders)
+
         def work():
             try:
-                sh = ctypes.windll.shell32
-                sh.SHChangeNotify.argtypes = [ctypes.c_long, ctypes.c_uint,
-                                              ctypes.c_void_p, ctypes.c_void_p]
-                sh.SHChangeNotify(0x08000000, 0x1000, None, None)  # assoc changed + flush
-                sh.SHChangeNotify(0x00001000, 0x1000, None, None)  # update
-                u = ctypes.windll.user32
-                u.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM,
-                                                  ctypes.c_wchar_p, wintypes.UINT, wintypes.UINT,
-                                                  ctypes.c_void_p]
-                u.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "ShellState", 2, 2000, None)
-                import subprocess
-                flags = 0x08000000  # CREATE_NO_WINDOW
-                subprocess.run(["ie4uinit.exe", "-show"], creationflags=flags, timeout=10)
-                subprocess.run(["ie4uinit.exe", "-ClearIconCache"], creationflags=flags, timeout=10)
-                # F5 every open Explorer window
-                shell = ctypes.windll.user32
-                def cb(hwnd, _):
-                    buf = ctypes.create_unicode_buffer(64)
-                    shell.GetClassNameW(hwnd, buf, 64)
-                    if buf.value == "CabinetWClass":
-                        shell.PostMessageW(hwnd, 0x0111, 41504, 0)  # refresh command
-                    return True
-                proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(cb)
-                shell.EnumWindows(proc, 0)
+                core.refresh_shell(folders)
                 self.root.after(0, lambda: self.say("Explorer refreshed", GOOD))
             except Exception:
                 self.root.after(0, lambda: self.say("Couldn't refresh Explorer", BAD))

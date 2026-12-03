@@ -114,6 +114,86 @@ def _refresh_icon_cache():
         pass
 
 
+def _refresh_explorer_windows():
+    """Tell the shell its settings changed, then refresh every open Explorer window and tab."""
+    if os.name != "nt":
+        return
+    u = ctypes.windll.user32
+    u.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM,
+                                      ctypes.c_wchar_p, wintypes.UINT, wintypes.UINT, ctypes.c_void_p]
+    u.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "ShellState", 2, 2000, None)  # WM_SETTINGCHANGE
+
+    # Windows 11 tabbed Explorer ignores a refresh command sent to the top-level window, so ask
+    # the shell itself: its COM object lists every Explorer window *and* tab and can refresh each.
+    try:
+        subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+             "(New-Object -ComObject Shell.Application).Windows() | "
+             "ForEach-Object { try { $_.Refresh() } catch {} }"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=0x08000000, timeout=20)
+    except Exception:
+        pass
+
+    # fallback for older Explorer: the classic F5 command, to the window and to each tab view
+    WNDENUM = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def cls(hwnd):
+        buf = ctypes.create_unicode_buffer(64)
+        u.GetClassNameW(hwnd, buf, 64)
+        return buf.value
+
+    def child(hwnd, _):
+        if cls(hwnd) == "ShellTabWindowClass":
+            u.PostMessageW(hwnd, 0x0111, 41504, 0)
+        return True
+
+    def top(hwnd, _):
+        if cls(hwnd) == "CabinetWClass":
+            u.PostMessageW(hwnd, 0x0111, 41504, 0)  # refresh (F5)
+            u.EnumChildWindows(hwnd, WNDENUM(child), 0)
+        return True
+    u.EnumWindows(WNDENUM(top), 0)
+
+
+def _notify_folder(folder):
+    """Everything Explorer needs to hear to re-read one folder's icon."""
+    ini = os.path.join(folder, "desktop.ini")
+    for path, event in ((folder, 0x00000800),                       # attributes changed (read-only flag)
+                        (ini, 0x00002000),                          # desktop.ini updated
+                        (folder, 0x00002000),                       # folder updated
+                        (os.path.dirname(folder) or folder, 0x00001000)):  # parent re-lists its contents
+        _shell.SHChangeNotify(event, 0x3005, path, None)  # path + flush (no wait)
+
+
+def refresh_shell(folders=(), clear_cache=True):
+    """Make Explorer re-read folder icons right now: per-folder change notices, a global
+    association flush, an icon-cache rebuild, then F5 in open windows. The notices go out twice,
+    because Explorer sometimes handles the first one before the files have settled."""
+    if _shell is None:
+        return
+    folders = list(folders)
+
+    def notify_all():
+        if len(folders) <= 200:
+            for f in folders:
+                _notify_folder(f)
+        else:  # huge batches: parents + the global flush cover the rest
+            for parent in {os.path.dirname(f) for f in folders}:
+                _notify(parent, directory=True)
+        _notify(None)
+
+    notify_all()
+    if clear_cache:
+        _refresh_icon_cache()
+    time.sleep(0.4)
+    notify_all()
+    try:
+        _refresh_explorer_windows()
+    except Exception:
+        pass
+
+
 # ------------------------------------------------------------ desktop.ini
 def _new_cp():
     cp = configparser.ConfigParser(interpolation=None, strict=False, allow_no_value=True)
@@ -279,11 +359,8 @@ def _batch(fn, folders, recurse, hidden, progress):
                 failed.append((f, str(e), denied))
             if progress:
                 progress(ok + len(failed))
-    for parent in {os.path.dirname(f) for f in done}:
-        _notify(parent, directory=True)
-    _notify(None)
     if done:
-        _refresh_icon_cache()
+        refresh_shell(done)
     return {"ok": ok, "failed": failed, "skipped": skipped}
 
 
