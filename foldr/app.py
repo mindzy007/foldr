@@ -299,9 +299,7 @@ def grad_rrect(w, h, r, fill, top, bottom, bw=1, ss=4):
     return ring
 
 
-def button_image(w, h, text, accent, state, bg, fg=None):
-    """Grey button: soft shadow underneath, thin outline, light highlight along the top edge.
-    `accent` is kept for the callers but every button now looks the same."""
+def button_body(w, h, state):
     fill, top, bottom, color = BTN[state]
     room = px(2)
     bh, r = h - room, px(7)
@@ -316,6 +314,14 @@ def button_image(w, h, text, accent, state, bg, fg=None):
     img.alpha_composite(grad_rrect(w, bh, r, fill, top, bottom, px(1)))
     if state != "p":
         ImageDraw.Draw(img).line((r, px(1), w - r - 1, px(1)), fill=HILITE)
+    return img, bh
+
+
+def button_image(w, h, text, accent, state, bg, fg=None):
+    """Grey button: soft shadow underneath, thin outline, light highlight along the top edge.
+    `accent` is kept for the callers but every button now looks the same."""
+    img, bh = button_body(w, h, state)
+    color = BTN[state][3]
     put_text(img, (w // 2, bh // 2 + (px(1) if state == "p" else 0)), text,
              font(px(T_BODY), "semibold"), fg or color, "mm")
     return flatten(img, bg)
@@ -2268,60 +2274,43 @@ def _glyph(kind, size, color, opacity=1.0):
     return layer
 
 
-class ThemeSelector(tk.Label):
-    """Status-bar selector with a sun and a moon segment. A highlight slides to the chosen one, then the app switches theme."""
-    FRAMES = 24
-    DURATION = 150
-    EASE = staticmethod(bezier(0.3, 0, 0.2, 1))
+class ThemeToggle(Seg):
+    """Footer segment showing only the current theme's icon (sun for light, moon for dark); a click switches to the other."""
 
-    def __init__(self, master, dark, command):
-        self.H, self.cw, self.sh, self.inset, self.side = px(34), px(30), px(24), px(2), px(14)
-        self.seg_w = 2 * self.cw + 2 * self.inset
-        self.W = self.seg_w + 2 * self.side + 1
-        n = self.FRAMES - 1
-        self.frames = cached_asset(
-            ("theme-selector",), lambda: [ImageTk.PhotoImage(self._image(i / n)) for i in range(self.FRAMES)])
-        self.dark, self.command = dark, command
-        self.p = self.start = self.target = 1.0 if dark else 0.0
-        self._job, self._t0, self._done = None, 0.0, False
-        super().__init__(master, image=self.frames[n if dark else 0], bd=0, highlightthickness=0,
-                         bg=BAR, cursor="hand2")
-        self.bind("<Button-1>", self._click)
+    def _build(self, kind):
+        self.kind = kind
+        self.W = px(46) + 1
+        gs = px(16)
+        pw, ph = px(32), px(26)
+        fills = {"n": None, "h": BAR_HOVER, "p": lerp(BAR_HOVER, TEXT, 0.12)}
 
-    def _image(self, t):
-        img = Image.new("RGBA", (self.W, self.H), BAR)
-        ImageDraw.Draw(img).line([(0, self.H * 0.3), (0, self.H * 0.7)], fill=BAR_LINE, width=1)
-        x0, y0 = self.side, (self.H - self.sh) // 2
-        img.alpha_composite(rrect(self.seg_w, self.sh, px(6), ov(10), ov(22), px(1)), (x0, y0))
-        img.alpha_composite(rrect(self.cw, self.sh - 2 * self.inset, px(4), PILL, PILL_EDGE, px(1)),
-                            (round(x0 + self.inset + t * self.cw), y0 + self.inset))
-        gs = px(14)
-        for i, kind in enumerate(("sun", "moon")):
-            color = lerp(SUBTLE, TEXT, (1 - t) if i == 0 else t)
-            cx = x0 + self.inset + self.cw * (i + 0.5)
-            img.alpha_composite(_glyph(kind, gs, color), (round(cx - gs / 2), round(y0 + self.sh / 2 - gs / 2)))
-        return flatten(img, BAR)
+        def render(glyph_kind, state):
+            img = Image.new("RGBA", (self.W, self.H), self.bgc)
+            ImageDraw.Draw(img).line([(0, self.H * 0.3), (0, self.H * 0.7)], fill=BAR_LINE, width=1)
+            cx, cy = self.W // 2 + 1, self.H // 2
+            if fills[state]:
+                img.alpha_composite(rrect(pw, ph, px(6), fills[state]), (cx - pw // 2, cy - ph // 2))
+            size = gs - (px(1) if state == "p" else 0)
+            color = TEXT if state != "n" else lerp(FOOT_TEXT, TEXT, 0.55)
+            img.alpha_composite(_glyph(glyph_kind, size, color), (cx - size // 2, cy - size // 2))
+            return flatten(img, self.bgc)
 
-    def _click(self, e):
-        if self._job is not None or self._done:
-            return
-        dark = e.x >= self.side + self.seg_w / 2
-        if dark == self.dark:
-            return
-        self.dark = dark
-        self.start, self.target = self.p, 1.0 if dark else 0.0
-        self._t0 = time.perf_counter()
-        self._step()
+        other = "moon" if kind == "sun" else "sun"
+        self.images = {state: render(kind, state) for state in ("n", "h", "p")}
+        self.other = ImageTk.PhotoImage(render(other, "h"))
+        self.photos = {k: ImageTk.PhotoImage(v) for k, v in self.images.items()}
 
-    def _step(self):
-        t = min(1.0, (time.perf_counter() - self._t0) * 1000 / self.DURATION)
-        self.p = self.start + (self.target - self.start) * self.EASE(t)
-        self.configure(image=self.frames[round(self.p * (self.FRAMES - 1))])
-        if t < 1:
-            self._job = self.after(2, self._step)
+    def _release(self, e):
+        if self._transition_job:
+            self.after_cancel(self._transition_job)
+            self._transition_job = None
+        if 0 <= e.x < self.W and 0 <= e.y < self.H:
+            self.configure(image=self.other)
+            self.update_idletasks()
+            self.command()
         else:
-            self._job, self._done = None, True
-            self.after(1, lambda: self.command("dark" if self.dark else "light"))
+            transition_image(self, self.images["n"], 100)
+
 
 def grab_window(root):
     """The window's client area as a PIL image, taken from Windows' own copy of the window (so it
@@ -2396,6 +2385,28 @@ class ThemeCover:
         self.photo = ImageTk.PhotoImage(before)
         tk.Label(self.win, image=self.photo, bd=0, highlightthickness=0).pack()
         self.win.update()
+        self._clip_corners()
+
+    def _clip_corners(self):
+        try:
+            user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+            user32.GetParent.argtypes = [wintypes.HWND]
+            user32.GetParent.restype = wintypes.HWND
+            hwnd = user32.GetParent(self.win.winfo_id()) or self.win.winfo_id()
+            gdi32.CreateRoundRectRgn.restype = ctypes.c_void_p
+            gdi32.CreateRectRgn.restype = ctypes.c_void_p
+            gdi32.CombineRgn.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int]
+            gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
+            user32.SetWindowRgn.argtypes = [wintypes.HWND, ctypes.c_void_p, wintypes.BOOL]
+            w, h = self.before.size
+            r = px(7)
+            region = gdi32.CreateRoundRectRgn(0, 0, w + 1, h + 1, 2 * r, 2 * r)
+            top = gdi32.CreateRectRgn(0, 0, w, h // 2)
+            gdi32.CombineRgn(region, region, top, 2)
+            gdi32.DeleteObject(top)
+            user32.SetWindowRgn(hwnd, region, True)
+        except Exception:
+            pass
 
     def fade_to(self, after, on_frame=None, on_done=None):
         if after.size != self.before.size:
@@ -2622,7 +2633,12 @@ class App:
         ScrollArea.areas.clear()
         root.configure(bg=BG)
         self.cards, self._cols = {}, 0
-        self._build()
+        host = tk.Frame(root, bg=BG)
+        try:
+            self._build(host)
+        except Exception:
+            host.destroy()
+            raise
         self.update_ready, self._checking, self.update_assets = keep
         if self.update_ready:
             self.update_btn.set_text("Get Update")
@@ -2630,7 +2646,15 @@ class App:
             if visible:
                 btn.pack(side="right")
         for widget in old:
-            widget.destroy()
+            widget.pack_forget()
+            widget.place_forget()
+            widget.grid_forget()
+        host.pack(fill="both", expand=True)
+        for widget in old:
+            try:
+                widget.destroy()
+            except tk.TclError:
+                pass
         root.update_idletasks()
         self.load_icons(animate=False, rescan=False)
         self.draw_folders()
@@ -2638,14 +2662,18 @@ class App:
         if final:
             self._theme_done()
 
-    def _build(self):
-        sb = fixed_row(self.root, px(34), bg=BAR)
+    def toggle_theme(self):
+        self.set_theme("light" if self.theme == "dark" else "dark")
+
+    def _build(self, parent=None):
+        parent = self.root if parent is None else parent
+        sb = fixed_row(parent, px(34), bg=BAR)
         sb.pack(side="bottom", fill="x")
-        tk.Frame(self.root, bg=BAR_LINE, height=1).pack(side="bottom", fill="x")
+        tk.Frame(parent, bg=BAR_LINE, height=1).pack(side="bottom", fill="x")
         Seg(sb, f"v{APP_VERSION}").pack(side="right", padx=(0, px(8)))
         self.update_btn = Seg(sb, "Check for Updates", self.check_updates)
         self.update_btn.pack(side="right")
-        self.theme_selector = ThemeSelector(sb, self.theme == "dark", self.set_theme)
+        self.theme_selector = ThemeToggle(sb, "moon" if self.theme == "dark" else "sun", self.toggle_theme)
         self.theme_selector.pack(side="right")
         self.admin_btn = Seg(sb, "Run as admin", self.restart_admin)
         self.log_btn = Seg(sb, "View log", self.open_log)
@@ -2655,7 +2683,7 @@ class App:
         self.update_ready, self._checking = False, False
         self.update_assets = []
 
-        main = tk.Frame(self.root, bg=BG)
+        main = tk.Frame(parent, bg=BG)
         main.pack(fill="both", expand=True, padx=px(16), pady=(px(16), px(12)))
         main.columnconfigure((0, 1), weight=1, uniform="col")
         main.rowconfigure(1, weight=1)
@@ -3014,7 +3042,6 @@ class App:
         def widgets():
             scratch = tk.Frame(self.root)
             try:
-                ThemeSelector(scratch, other == "dark", lambda name: None)
                 for label, value in (("Include subfolders", True), ("Include hidden folders", False)):
                     Switch(scratch, label, value, lambda v: None, px(240))
                 for text, accent in (("Add folder", False), ("Apply", True), ("Reset", False),
