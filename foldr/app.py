@@ -29,6 +29,41 @@ else:
     BUNDLE = os.path.dirname(os.path.abspath(__file__))
     APP_DIR = BUNDLE
 ASSETS = os.path.join(BUNDLE, "assets")
+SETTINGS_PATH = os.path.join(APP_DIR, "settings.json")
+LEGACY_WINDOW_PATH = os.path.join(APP_DIR, "window_size.json")
+
+
+def load_settings():
+    data = {}
+    try:
+        with open(SETTINGS_PATH, "r", encoding="utf-8") as fh:
+            loaded = json.load(fh)
+        if isinstance(loaded, dict):
+            data = loaded
+    except (OSError, ValueError):
+        pass
+    if "window" not in data:
+        try:
+            with open(LEGACY_WINDOW_PATH, "r", encoding="utf-8") as fh:
+                old = json.load(fh)
+            data["window"] = {"width": int(old["width"]), "height": int(old["height"])}
+        except (OSError, ValueError, TypeError, KeyError, OverflowError):
+            pass
+    return data
+
+
+def save_settings(**updates):
+    data = load_settings()
+    data.update(updates)
+    try:
+        with open(SETTINGS_PATH, "w", encoding="utf-8") as fh:
+            json.dump(data, fh)
+    except OSError:
+        return
+    try:
+        os.remove(LEGACY_WINDOW_PATH)
+    except OSError:
+        pass
 ICON_ORDER = ['Default', 'Important', 'Language', 'System', 'Command', 'Wrench', 'Hard Drive', 'Security', 'Password', 'Locked', 'Unlocked', 'Key', 'Game', 'Fonts', 'Capture', 'Picture', 'Video', 'Movies & TV', 'Calendar', 'Mail', 'Document', 'Note', 'Notepad', 'Data Line', 'Data Pie', 'Data Chart', 'Package', 'Grid', 'Library', 'Stack', 'Server', 'Devices', 'Live', 'Javascript', 'Number Symbol', 'Mention', 'Texture', 'Inbound', 'Outbound', 'Warning', 'Sticker', 'Compute', 'Shape', 'Favorite', 'Miscellaneous', 'Pinned', 'Location', 'Marker', 'Globe', 'Earth', 'Tagged', 'Click', 'Settings', 'Recycle', 'Delete', 'Pulse', 'Music', 'Microphone', 'Announcement', 'Users', 'User', 'Network', 'Lightning', 'Home', 'Github', 'Dropbox', 'MEGA', 'Visual Studio Code', 'Google Drive', 'Nvidia', 'Rockstar Games', 'Steam', 'Epic Games', 'VMware', 'iCloud', 'Adobe', 'Vercel', 'Slack']
 
 # ------------------------------------------------------------------ updates
@@ -2275,41 +2310,93 @@ def _glyph(kind, size, color, opacity=1.0):
 
 
 class ThemeToggle(Seg):
-    """Footer segment showing only the current theme's icon (sun for light, moon for dark); a click switches to the other."""
+    """Footer segment showing only the current theme's icon (sun for light, moon for dark). Pressing it squeezes
+    the icon; releasing spins it out and the other icon spins in, then the app switches theme."""
+    FRAMES = 40
+    DURATION = 240
+    EASE = staticmethod(bezier(0.25, 0, 0.25, 1))
 
     def _build(self, kind):
         self.kind = kind
         self.W = px(46) + 1
         gs = px(16)
         pw, ph = px(32), px(26)
+        cx, cy = self.W // 2 + 1, self.H // 2
+        box = (gs + px(8)) // 2 * 2
         fills = {"n": None, "h": BAR_HOVER, "p": lerp(BAR_HOVER, TEXT, 0.12)}
+        other = "moon" if kind == "sun" else "sun"
+        masks = {k: _glyph(k, gs * 4, "#FFFFFF").getchannel("A") for k in ("sun", "moon")}
 
-        def render(glyph_kind, state):
+        def plate(fill):
             img = Image.new("RGBA", (self.W, self.H), self.bgc)
             ImageDraw.Draw(img).line([(0, self.H * 0.3), (0, self.H * 0.7)], fill=BAR_LINE, width=1)
-            cx, cy = self.W // 2 + 1, self.H // 2
-            if fills[state]:
-                img.alpha_composite(rrect(pw, ph, px(6), fills[state]), (cx - pw // 2, cy - ph // 2))
-            size = gs - (px(1) if state == "p" else 0)
-            color = TEXT if state != "n" else lerp(FOOT_TEXT, TEXT, 0.55)
-            img.alpha_composite(_glyph(glyph_kind, size, color), (cx - size // 2, cy - size // 2))
+            if fill:
+                img.alpha_composite(rrect(pw, ph, px(6), fill), (cx - pw // 2, cy - ph // 2))
+            return img
+
+        def put(img, glyph_kind, size, color, angle=0.0, alpha=1.0):
+            side = round(size * 4)
+            if side < 4 or alpha <= 0:
+                return
+            mask = masks[glyph_kind]
+            if angle:
+                mask = mask.rotate(angle, resample=Image.Resampling.BICUBIC)
+            if side != mask.width:
+                mask = mask.resize((side, side), Image.Resampling.LANCZOS)
+            canvas = Image.new("L", (box * 4, box * 4), 0)
+            canvas.paste(mask, ((box * 4 - side) // 2, (box * 4 - side) // 2))
+            canvas = canvas.resize((box, box), Image.Resampling.LANCZOS)
+            if alpha < 1:
+                canvas = canvas.point(lambda v: int(v * alpha))
+            layer = Image.new("RGBA", (box, box), color)
+            layer.putalpha(canvas)
+            img.alpha_composite(layer, (cx - box // 2, cy - box // 2))
+
+        def still(state):
+            img = plate(fills[state])
+            put(img, kind, gs * (0.82 if state == "p" else 1.0),
+                lerp(FOOT_TEXT, TEXT, 0.55) if state == "n" else TEXT)
             return flatten(img, self.bgc)
 
-        other = "moon" if kind == "sun" else "sun"
-        self.images = {state: render(kind, state) for state in ("n", "h", "p")}
-        self.other = ImageTk.PhotoImage(render(other, "h"))
+        def spin(e):
+            fill = lerp(fills["p"], fills["h"], min(1.0, e / 0.35))
+            img = plate(fill)
+            out = min(1.0, e / 0.5)
+            inn = max(0.0, (e - 0.32) / 0.68)
+            back = 1 + 2.4 * (inn - 1) ** 3 + 1.4 * (inn - 1) ** 2
+            put(img, kind, gs * 0.82 * (1 - out * out), TEXT, angle=100 * out, alpha=1 - out ** 1.5)
+            put(img, other, gs * back, TEXT, angle=-100 * (1 - inn) ** 2, alpha=min(1.0, inn * 2.2))
+            return flatten(img, self.bgc)
+
+        def frames():
+            n = self.FRAMES - 1
+            return [ImageTk.PhotoImage(spin(i / n)) for i in range(self.FRAMES)]
+
+        self.images = {state: still(state) for state in ("n", "h", "p")}
         self.photos = {k: ImageTk.PhotoImage(v) for k, v in self.images.items()}
+        self.spin_frames = cached_asset(("toggle-spin", kind), frames)
+        self._spinning, self._spin_job, self._spin_t0 = False, None, 0.0
 
     def _release(self, e):
         if self._transition_job:
             self.after_cancel(self._transition_job)
             self._transition_job = None
-        if 0 <= e.x < self.W and 0 <= e.y < self.H:
-            self.configure(image=self.other)
-            self.update_idletasks()
-            self.command()
+        if not (0 <= e.x < self.W and 0 <= e.y < self.H):
+            transition_image(self, self.images["n"], 140)
+            return
+        if self._spinning:
+            return
+        self._spinning, self._spin_t0 = True, time.perf_counter()
+        self._spin_step()
+
+    def _spin_step(self):
+        t = min(1.0, (time.perf_counter() - self._spin_t0) * 1000 / self.DURATION)
+        self.configure(image=self.spin_frames[round(self.EASE(t) * (self.FRAMES - 1))])
+        if t < 1:
+            self._spin_job = self.after(1, self._spin_step)
         else:
-            transition_image(self, self.images["n"], 100)
+            self._spin_job = None
+            self.after(1, self.command)
 
 
 def grab_window(root):
@@ -2373,37 +2460,71 @@ def grab_window(root):
 
 class ThemeCover:
     """A borderless window that holds a snapshot of the old look over the app while the app is
-    rebuilt underneath, then dissolves into a snapshot of the new look."""
+    rebuilt underneath, then dissolves into a snapshot of the new look. The two bottom corners are
+    left to the app's own window, where two small patches show the same fade, so Windows rounds
+    them with its own smooth edge."""
     DURATION = 220
     EASE = staticmethod(bezier(0.4, 0, 0.2, 1))
 
     def __init__(self, root, before):
         self.root, self.before = root, before
-        self.win = tk.Toplevel(root)
-        self.win.overrideredirect(True)
-        self.win.geometry(f"{before.width}x{before.height}+{root.winfo_rootx()}+{root.winfo_rooty()}")
-        self.photo = ImageTk.PhotoImage(before)
-        tk.Label(self.win, image=self.photo, bd=0, highlightthickness=0).pack()
-        self.win.update()
-        self._clip_corners()
+        self.n = px(10)
+        w, h = before.size
+        self.boxes = [(0, h - self.n, self.n, h), (w - self.n, h - self.n, w, h)]
+        self.corner_before = [before.crop(box) for box in self.boxes]
+        self.patches = []
+        self._make_patches()
+        try:
+            self.win = tk.Toplevel(root)
+            self.win.overrideredirect(True)
+            self.win.geometry(f"{before.width}x{before.height}+{root.winfo_rootx()}+{root.winfo_rooty()}")
+            self.photo = ImageTk.PhotoImage(before)
+            tk.Label(self.win, image=self.photo, bd=0, highlightthickness=0).pack()
+            self.win.update()
+            if self.patches:
+                self._cut_corners()
+        except Exception:
+            for label in self.patches:
+                try:
+                    label.destroy()
+                except tk.TclError:
+                    pass
+            raise
 
-    def _clip_corners(self):
+    def _make_patches(self):
+        try:
+            for (anchor, relx), crop in zip((("sw", 0.0), ("se", 1.0)), self.corner_before):
+                photo = ImageTk.PhotoImage(crop)
+                label = tk.Label(self.root, image=photo, bd=0, highlightthickness=0, padx=0, pady=0)
+                label.photo = photo
+                label.place(relx=relx, rely=1.0, anchor=anchor, width=self.n, height=self.n)
+                label.lift()
+                self.patches.append(label)
+        except Exception:
+            for label in self.patches:
+                try:
+                    label.destroy()
+                except tk.TclError:
+                    pass
+            self.patches = []
+
+    def _cut_corners(self):
         try:
             user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
             user32.GetParent.argtypes = [wintypes.HWND]
             user32.GetParent.restype = wintypes.HWND
             hwnd = user32.GetParent(self.win.winfo_id()) or self.win.winfo_id()
-            gdi32.CreateRoundRectRgn.restype = ctypes.c_void_p
             gdi32.CreateRectRgn.restype = ctypes.c_void_p
+            gdi32.CreateRectRgn.argtypes = [ctypes.c_int] * 4
             gdi32.CombineRgn.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int]
             gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
             user32.SetWindowRgn.argtypes = [wintypes.HWND, ctypes.c_void_p, wintypes.BOOL]
             w, h = self.before.size
-            r = px(7)
-            region = gdi32.CreateRoundRectRgn(0, 0, w + 1, h + 1, 2 * r, 2 * r)
-            top = gdi32.CreateRectRgn(0, 0, w, h // 2)
-            gdi32.CombineRgn(region, region, top, 2)
-            gdi32.DeleteObject(top)
+            region = gdi32.CreateRectRgn(0, 0, w, h)
+            for box in self.boxes:
+                part = gdi32.CreateRectRgn(*box)
+                gdi32.CombineRgn(region, region, part, 4)
+                gdi32.DeleteObject(part)
             user32.SetWindowRgn(hwnd, region, True)
         except Exception:
             pass
@@ -2412,6 +2533,7 @@ class ThemeCover:
         if after.size != self.before.size:
             after = after.resize(self.before.size, Image.Resampling.BILINEAR)
         self.after_img, self.t0 = after, time.perf_counter()
+        self.corner_after = Image.new("RGB", (self.n, self.n), BAR)
         self.on_frame, self.on_done = on_frame, on_done
         self._step()
 
@@ -2420,6 +2542,8 @@ class ThemeCover:
             t = min(1.0, (time.perf_counter() - self.t0) * 1000 / self.DURATION)
             e = self.EASE(t)
             self.photo.paste(Image.blend(self.before, self.after_img, e))
+            for label, base in zip(self.patches, self.corner_before):
+                label.photo.paste(Image.blend(base, self.corner_after, e))
             if self.on_frame:
                 self.on_frame(e)
             if t < 1:
@@ -2434,6 +2558,12 @@ class ThemeCover:
             self.win.destroy()
         except tk.TclError:
             pass
+        for label in self.patches:
+            try:
+                label.destroy()
+            except tk.TclError:
+                pass
+        self.patches = []
         done, self.on_done = getattr(self, "on_done", None), None
         if done:
             done()
@@ -2524,11 +2654,10 @@ class App:
     def _load_window_geometry(self):
         width, height = 1000, 640
         try:
-            with open(os.path.join(APP_DIR, "window_size.json"), "r", encoding="utf-8") as settings:
-                saved = json.load(settings)
+            saved = load_settings()["window"]
             width = max(820, int(saved["width"]))
             height = max(520, int(saved["height"]))
-        except (OSError, ValueError, TypeError, KeyError, OverflowError):
+        except (ValueError, TypeError, KeyError, OverflowError):
             pass
         max_width = max(820, int(self.root.winfo_screenwidth() / S) - 80)
         max_height = max(520, int(self.root.winfo_screenheight() / S) - 100)
@@ -2543,11 +2672,7 @@ class App:
         height = self.root.winfo_height()
         if width <= 1 or height <= 1:
             return
-        try:
-            with open(os.path.join(APP_DIR, "window_size.json"), "w", encoding="utf-8") as settings:
-                json.dump({"width": round(width / S), "height": round(height / S)}, settings)
-        except OSError:
-            pass
+        save_settings(window={"width": round(width / S), "height": round(height / S)})
 
     def _schedule_window_save(self, event):
         if (event.widget is self.root and self.modal
@@ -2568,11 +2693,7 @@ class App:
 
     @staticmethod
     def _saved_theme():
-        try:
-            with open(os.path.join(APP_DIR, "settings.json"), "r", encoding="utf-8") as fh:
-                return "dark" if json.load(fh).get("theme") == "dark" else "light"
-        except (OSError, ValueError, AttributeError):
-            return "light"
+        return "dark" if load_settings().get("theme") == "dark" else "light"
 
     def set_theme(self, name):
         if name == self.theme or name not in THEMES:
@@ -2585,6 +2706,7 @@ class App:
                 cover = ThemeCover(self.root, before)
             except Exception:
                 cover = None
+        self._cover_widgets = list(cover.patches) if cover is not None else []
         self.theme = name
         apply_theme(name)
         self._save_view()
@@ -2606,6 +2728,7 @@ class App:
                     cover.fade_to(after, follow, self._theme_done)
 
     def _theme_done(self):
+        self._cover_widgets = []
         dark_titlebar(self.root)
         self._prewarm()
 
@@ -2629,7 +2752,8 @@ class App:
                 setattr(self, name, None)
         keep = (self.update_ready, self._checking, self.update_assets)
         was_shown = (bool(self.admin_btn.winfo_manager()), bool(self.log_btn.winfo_manager()))
-        old = [w for w in root.winfo_children() if not isinstance(w, tk.Toplevel)]
+        keep_widgets = list(getattr(self, "_cover_widgets", []))
+        old = [w for w in root.winfo_children() if not isinstance(w, tk.Toplevel) and w not in keep_widgets]
         ScrollArea.areas.clear()
         root.configure(bg=BG)
         self.cards, self._cols = {}, 0
@@ -2650,6 +2774,8 @@ class App:
             widget.place_forget()
             widget.grid_forget()
         host.pack(fill="both", expand=True)
+        for widget in keep_widgets:
+            widget.lift()
         for widget in old:
             try:
                 widget.destroy()
@@ -2988,11 +3114,7 @@ class App:
 
     def _init_view(self):
         global ICON_ZOOM
-        try:
-            with open(os.path.join(APP_DIR, "settings.json"), "r", encoding="utf-8") as fh:
-                saved = json.load(fh)
-        except (OSError, ValueError):
-            saved = {}
+        saved = load_settings()
         self.palette_name = saved.get("palette", "")
         self.sort_key = saved.get("sort", "default") if saved.get("sort") in dict(SORTS) else "default"
         self.zoom_key = saved.get("zoom", "M") if saved.get("zoom") in dict(ZOOMS) else "M"
@@ -3013,12 +3135,7 @@ class App:
         return [(n, d, c) for n, d, c in self.palettes]
 
     def _save_view(self):
-        try:
-            with open(os.path.join(APP_DIR, "settings.json"), "w", encoding="utf-8") as fh:
-                json.dump({"palette": self.palette_name, "sort": self.sort_key, "zoom": self.zoom_key,
-                           "theme": self.theme}, fh)
-        except OSError:
-            pass
+        save_settings(palette=self.palette_name, sort=self.sort_key, zoom=self.zoom_key, theme=self.theme)
 
     def _view_changed(self, animate="quick"):
         self.toolbar.refresh()
@@ -3047,6 +3164,7 @@ class App:
                 for text, accent in (("Add folder", False), ("Apply", True), ("Reset", False),
                                      ("Refresh", False), ("Clear", False)):
                     Btn(scratch, text, lambda: None, accent=accent)
+                ThemeToggle(scratch, "moon" if other == "dark" else "sun", lambda: None)
             finally:
                 scratch.destroy()
 

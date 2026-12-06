@@ -1,2 +1,2 @@
 # Bump with every release; must match the GitHub tag (without the "v").
-APP_VERSION = "26.1.0"
+APP_VERSION = "26.2.0"
